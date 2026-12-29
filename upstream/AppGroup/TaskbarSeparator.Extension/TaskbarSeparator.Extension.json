@@ -1,0 +1,38 @@
+{
+  "id": "TaskbarSeparator",
+  "name": "Taskbar Separator",
+  "description": "Adds a draggable blank shortcut you can pin to the taskbar as a separator",
+  "version": "1.0.0",
+  "author": "IanDiv",
+  "website": "https://github.com/wuzaki12/AppGroup",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "changes": [
+        "Adds a Taskbar separator item to the Home page's More menu that opens a dialog with a draggable blank icon; drag it to the taskbar and pin it",
+        "Height 10% to 160%, rotation 0 or 90 degrees, opacity 10% to 100%, with a live preview",
+        "Pin as many as you like: each separator has its own shortcut and AppUserModelID, and its icon is saved once and never overwritten",
+        "A separator shortcut starts AppGroup with --silent and exits at once when AppGroup is already running"
+      ]
+    }
+  ],
+  "iconGlyph": "\uf7b8",
+  "contract": 1,
+  "handles": [],
+  "settings": [],
+  "groupFields": [],
+  "elements": [
+    {
+      "key": "separatorButton",
+      "xaml": "TaskbarSeparator.Extension.Button.xaml",
+      "placements": [
+        {
+          "slot": "home.menu",
+          "position": "after",
+          "anchor": "ForceUpdateMenuItem"
+        }
+      ]
+    }
+  ]
+}

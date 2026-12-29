@@ -1,0 +1,25 @@
+# Local toolchains, generated payloads and build output
+.tools/
+.vs/
+dist/
+poc-results/
+**/bin/
+**/obj/
+**/x64/
+**/x86/
+**/native_artifacts/
+**/__pycache__/
+config/
+
+# Build / runtime artifacts
+*.log
+*.tmp
+*.dmp
+*.pdb
+*.exe
+*.dll
+*.zip
+*.nupkg
+*.user
+*.suo
+*.cache

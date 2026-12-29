@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AppDir>../../upstream/AppGroup/AppGroup</AppDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(AppDir)/TrayMinimizeService.cs" Link="TrayMinimizeService.cs" />
+    <Compile Include="$(AppDir)/CaptionButtonWatcher.cs" Link="CaptionButtonWatcher.cs" />
+  </ItemGroup>
+</Project>

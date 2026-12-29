@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AppDir>../../upstream/AppGroup/AppGroup</AppDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(AppDir)/SettingsHelper.cs" Link="SettingsHelper.cs" />
+    <Compile Include="$(AppDir)/MigrationHelper.cs" Link="MigrationHelper.cs" />
+    <Compile Include="$(AppDir)/Loc.cs" Link="Loc.cs" />
+    <EmbeddedResource Include="$(AppDir)/Languages/en.json" LogicalName="AppGroup.Languages.en.json" />
+    <Content Include="$(AppDir)/Languages/*.json" Exclude="$(AppDir)/Languages/en.json"
+             Link="Languages/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

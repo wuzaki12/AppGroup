@@ -1,0 +1,315 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<OutputType>WinExe</OutputType>
+		<TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+		<!-- ReleaseVersion takes precedence over repository tags. -->
+		<ReleaseVersion>2.1.7</ReleaseVersion>
+		<AssemblyVersion>2.1.7.0</AssemblyVersion>
+		<FileVersion>2.1.7.0</FileVersion>
+		<Version>2.1.7</Version>
+		<TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+		<RootNamespace>AppGroup</RootNamespace>
+		<ApplicationManifest>app.manifest</ApplicationManifest>
+		<Platforms>x86;x64;ARM64</Platforms>
+		<PublishProfile>win-$(Platform).pubxml</PublishProfile>
+		<UseWinUI>true</UseWinUI>
+		<EnableMsixTooling>true</EnableMsixTooling>
+		<WindowsPackageType>None</WindowsPackageType>
+		<Nullable>enable</Nullable>
+
+
+		<WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+		<RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
+
+		<ApplicationIcon>AppGroup.ico</ApplicationIcon>
+		<Win32Icon>AppGroup.ico</Win32Icon>
+
+	</PropertyGroup>
+
+	<PropertyGroup>
+		<DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<None Remove="DialogWindow.xaml" />
+		<None Remove="ExtensionSettingsPage.xaml" />
+		<None Remove="MainWindow.xaml" />
+		<None Remove="PopupWindow.xaml" />
+	</ItemGroup>
+	<PropertyGroup>
+		<RunMakePri>false</RunMakePri>
+	</PropertyGroup>
+	<ItemGroup>
+		<!-- WinUI 3 apps must opt out of the legacy Windows.UI.Xaml projections; the Windows App SDK
+		     build normally injects this runtime option, but the SDK-only build with
+		     EnableCoreMrtTooling=false does not. Keep it explicit for consistent WinRT marshalling. -->
+		<RuntimeHostConfigurationOption Include="CSWINRT_USE_WINDOWS_UI_XAML_PROJECTIONS" Value="false" />
+	</ItemGroup>
+	<ItemGroup>
+		<Content Include="native_artifacts\**\*" Condition="Exists('native_artifacts')">
+			<Link>native\%(RecursiveDir)%(Filename)%(Extension)</Link>
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</Content>
+		<Content Include="AppGroup.ico" />
+		<Content Include="Assets\SplashScreen.scale-200.png" />
+		<Content Include="Assets\LockScreenLogo.scale-200.png" />
+		<Content Include="Assets\Square150x150Logo.scale-200.png" />
+		<Content Include="Assets\Square44x44Logo.scale-200.png" />
+		<Content Include="Assets\Square44x44Logo.targetsize-24_altform-unplated.png" />
+		<Content Include="Assets\StoreLogo.png" />
+		<Content Include="Assets\Wide310x150Logo.scale-200.png" />
+		<Content Include="AppGroup.ico">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</Content>
+		<Content Include="EditGroup.ico">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</Content>
+		<Content Include="AppGroup.png">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</Content>
+		<Content Include="default_preview.png">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</Content>
+		<Content Include="Assets\coffee_dark.png">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</Content>
+		<Content Include="Assets\coffee_light.png">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</Content>
+		<Content Include="Assets\github_dark.png">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</Content>
+		<Content Remove="Assets\Setup\*.png" />
+		<Content Include="Assets\Setup\*.png">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</Content>
+		<Content Include="Assets\github_light.png">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</Content>
+	</ItemGroup>
+
+	<!-- Makes shells wait for command-line output (see CommandLine.cs). -->
+	<ItemGroup>
+		<Content Include="appgroup-cli.cmd">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</Content>
+	</ItemGroup>
+
+	<!-- UI languages. English is embedded in the exe so the app always has text; every other language is a
+	     Languages\<tag>.json that ships next to the exe (see Loc.cs). A new language is just a new file in Languages\. -->
+	<ItemGroup>
+		<EmbeddedResource Include="Languages\en.json" LogicalName="AppGroup.Languages.en.json" />
+		<Content Include="Languages\*.json" Exclude="Languages\en.json">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</Content>
+	</ItemGroup>
+
+	<ItemGroup>
+		<Manifest Include="$(ApplicationManifest)" />
+	</ItemGroup>
+
+	<!--
+    Defining the "Msix" ProjectCapability here allows the Single-project MSIX Packaging
+    Tools extension to be activated for this project even if the Windows App SDK Nuget
+    package has not yet been restored.
+  -->
+	<ItemGroup Condition="'$(DisableMsixProjectCapabilityAddedByProject)'!='true' and '$(EnableMsixTooling)'=='true'">
+		<ProjectCapability Include="Msix" />
+	</ItemGroup>
+	<ItemGroup>
+		<PackageReference Include="Interop.IWshRuntimeLibrary" Version="1.0.1" />
+		<PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.7175" />
+		<PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250228001">
+
+
+			<TreatAsUsed>true</TreatAsUsed>
+		</PackageReference>
+		<ProjectReference Include="..\AppGroup.Extensibility\AppGroup.Extensibility.csproj" />
+		<PackageReference Include="System.Drawing.Common" Version="9.0.3">
+			<TreatAsUsed>true</TreatAsUsed>
+		</PackageReference>
+		<PackageReference Include="WinUIEx" Version="2.5.1" />
+	</ItemGroup>
+	<ItemGroup>
+		<Page Update="MainWindow.xaml">
+			<Generator>MSBuild:Compile</Generator>
+		</Page>
+	</ItemGroup>
+	<ItemGroup>
+		<Page Update="PopupWindow.xaml">
+			<Generator>MSBuild:Compile</Generator>
+		</Page>
+	</ItemGroup>
+
+	<!--
+    Defining the "HasPackageAndPublishMenuAddedByProject" property here allows the Solution
+    Explorer "Package and Publish" context menu entry to be enabled for this project even if
+    the Windows App SDK Nuget package has not yet been restored.
+  -->
+	<PropertyGroup Condition="'$(DisableHasPackageAndPublishMenuAddedByProject)'!='true' and '$(EnableMsixTooling)'=='true'">
+		<HasPackageAndPublishMenu>true</HasPackageAndPublishMenu>
+	</PropertyGroup>
+
+	<!-- Publish Properties -->
+	<PropertyGroup>
+		<PublishReadyToRun Condition="'$(Configuration)' == 'Debug'">True</PublishReadyToRun>
+		<PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">True</PublishReadyToRun>
+		<PublishTrimmed Condition="'$(Configuration)' == 'Debug'">False</PublishTrimmed>
+		<PublishTrimmed Condition="'$(Configuration)' != 'Debug'">False</PublishTrimmed>
+		<ApplicationIcon>AppGroup.ico</ApplicationIcon>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+	</PropertyGroup>
+	<ItemGroup>
+		<None Include=".editorconfig" Condition="Exists('.editorconfig')" />
+	</ItemGroup>
+	<ItemGroup>
+		<Compile Update="Properties\Resources.Designer.cs">
+			<DesignTime>True</DesignTime>
+			<AutoGen>True</AutoGen>
+			<DependentUpon>Resources.resx</DependentUpon>
+		</Compile>
+	</ItemGroup>
+	<ItemGroup>
+		<EmbeddedResource Update="Properties\Resources.resx">
+			<Generator>ResXFileCodeGenerator</Generator>
+			<LastGenOutput>Resources.Designer.cs</LastGenOutput>
+		</EmbeddedResource>
+	</ItemGroup>
+	<ItemGroup>
+		<Page Update="ExtensionSettingsPage.xaml">
+			<Generator>MSBuild:Compile</Generator>
+		</Page>
+	</ItemGroup>
+	<ItemGroup>
+		<Page Update="DialogWindow.xaml">
+			<Generator>MSBuild:Compile</Generator>
+		</Page>
+	</ItemGroup>
+
+	<!-- Automatically set version from git tags (e.g., v1.3.0 -> 1.3.0) -->
+	<Target Name="SetVersionFromGitTag" BeforeTargets="PrepareForBuild">
+		<Exec Command="git describe --tags --abbrev=0 2&gt;nul" ConsoleToMsBuild="true" IgnoreExitCode="true">
+			<Output TaskParameter="ConsoleOutput" PropertyName="GitTag" />
+			<Output TaskParameter="ExitCode" PropertyName="GitExitCode" />
+		</Exec>
+		<!--<PropertyGroup Condition="'$(GitExitCode)' == '0' and '$(GitTag)' != ''">-->
+		<PropertyGroup Condition="'$(GitExitCode)' == '0' and '$(GitTag)' != '' and '$(ReleaseVersion)' == ''">
+			<CleanVersion>$([System.Text.RegularExpressions.Regex]::Replace($(GitTag), '^[vV]', ''))</CleanVersion>
+			<Version>$(CleanVersion)</Version>
+			<AssemblyVersion>$(CleanVersion).0</AssemblyVersion>
+			<FileVersion>$(CleanVersion).0</FileVersion>
+		</PropertyGroup>
+	</Target>
+	<!-- Build the extensions with the app (build order only; the app does not reference their assemblies) -->
+	<ItemGroup>
+		<ProjectReference Include="..\FolderPopup.Extension\FolderPopup.Extension.csproj"           ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
+		<ProjectReference Include="..\GroupHotkeys.Extension\GroupHotkeys.Extension.csproj"         ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
+		<ProjectReference Include="..\HoverOpen.Extension\HoverOpen.Extension.csproj"               ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
+		<ProjectReference Include="..\NestedGroups.Extension\NestedGroups.Extension.csproj"         ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
+		<ProjectReference Include="..\NotificationBadges.Extension\NotificationBadges.Extension.csproj" ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
+		<ProjectReference Include="..\RunningIndicator.Extension\RunningIndicator.Extension.csproj" ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
+		<ProjectReference Include="..\TaskbarSeparator.Extension\TaskbarSeparator.Extension.csproj" ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
+	</ItemGroup>
+
+	<!-- Pre-installed extensions are packed into AppGroup.exe as embedded zips with the .agx layout (dll, json, png, element xaml,
+	     and the resource folder, .xbf files included so a reinstall restores them). The host installs them at first run into config\Extension (portable) or
+	     %LocalAppData%\AppGroup\Extension, so no Extension folder is shipped next to the exe. -->
+	<Target Name="EmbedExtensions" DependsOnTargets="ResolveProjectReferences" BeforeTargets="AssignTargetPaths" Condition="'@(ExtensionDll)' != ''">
+		<PropertyGroup>
+			<_ExtStage>$(IntermediateOutputPath)extseed\</_ExtStage>
+		</PropertyGroup>
+		<RemoveDir Directories="$(_ExtStage)" />
+		<ItemGroup>
+			<_Ext Include="@(ExtensionDll->Distinct())" Condition="'%(ExtensionDll.Filename)' != 'AppGroup.Extensibility'">
+				<ExtDir>%(RootDir)%(Directory)</ExtDir>
+				<Stage>$(_ExtStage)%(Filename)\</Stage>
+			</_Ext>
+		</ItemGroup>
+		<ItemGroup>
+			<_ExtFile Include="%(_Ext.ExtDir)%(_Ext.Filename).*"
+					  Exclude="%(_Ext.ExtDir)%(_Ext.Filename).deps.json;%(_Ext.ExtDir)%(_Ext.Filename).pdb;%(_Ext.ExtDir)%(_Ext.Filename).agx">
+				<Dest>%(_Ext.Stage)</Dest>
+			</_ExtFile>
+			<_ExtResFile Include="%(_Ext.ExtDir)%(_Ext.Filename)\**\*">
+				<Dest>%(_Ext.Stage)%(_Ext.Filename)\</Dest>
+			</_ExtResFile>
+			<!-- With EnableCoreMrtTooling=false the WinUI compiler leaves the .xbf next to the DLL, not in the
+			     <Name>.Extension resource subfolder. Put those root .xbf files into the resource folder that
+			     ExtensionManager expects inside the .agx package. -->
+			<_ExtRootXbf Include="%(_Ext.ExtDir)*.xbf">
+				<Dest>%(_Ext.Stage)%(_Ext.Filename)\</Dest>
+			</_ExtRootXbf>
+		</ItemGroup>
+		<Message Importance="high" Text="EmbedExtensions: @(_Ext->Count()) extensions, @(_ExtFile->Count()) files, @(_ExtResFile->Count()) resource files, @(_ExtRootXbf->Count()) root xbf" />
+		<Copy SourceFiles="@(_ExtFile)" DestinationFiles="@(_ExtFile->'%(Dest)%(Filename)%(Extension)')" />
+		<Copy SourceFiles="@(_ExtResFile)" DestinationFiles="@(_ExtResFile->'%(Dest)%(RecursiveDir)%(Filename)%(Extension)')" />
+		<Copy SourceFiles="@(_ExtRootXbf)" DestinationFiles="@(_ExtRootXbf->'%(Dest)%(Filename)%(Extension)')" />
+		<ZipDirectory SourceDirectory="%(_Ext.Stage)" DestinationFile="$(_ExtStage)%(_Ext.Filename).zip" />
+		<ItemGroup>
+			<EmbeddedResource Include="@(_Ext->'$(_ExtStage)%(Filename).zip')">
+				<LogicalName>AppGroup.Ext.%(Filename).zip</LogicalName>
+			</EmbeddedResource>
+		</ItemGroup>
+	</Target>
+
+	<!-- XAML resource folder of each extension (<Name>.Extension\*.xbf) goes next to AppGroup.exe.
+	     Extensions with a compiled XAML window (FolderPopup, NestedGroups) cannot load without it: WinUI resolves it only there. -->
+	<Target Name="CopyExtensionResources" AfterTargets="Build" Condition="'@(ExtensionDll)' != ''">
+		<ItemGroup>
+			<_ExtRes Include="%(ExtensionDll.RootDir)%(ExtensionDll.Directory)%(ExtensionDll.Filename)\**\*">
+				<Dest>$(OutDir)%(ExtensionDll.Filename)\</Dest>
+			</_ExtRes>
+			<_ExtXbf Include="%(ExtensionDll.RootDir)%(ExtensionDll.Directory)*.xbf">
+				<Dest>$(OutDir)%(ExtensionDll.Filename)\</Dest>
+			</_ExtXbf>
+		</ItemGroup>
+		<Copy SourceFiles="@(_ExtRes)"
+			  DestinationFiles="@(_ExtRes->'%(Dest)%(RecursiveDir)%(Filename)%(Extension)')"
+			  SkipUnchangedFiles="true" />
+		<Copy SourceFiles="@(_ExtXbf)"
+			  DestinationFiles="@(_ExtXbf->'%(Dest)%(Filename)%(Extension)')"
+			  SkipUnchangedFiles="true" />
+	</Target>
+
+	<!-- Publish only copies what it knows about, so bring each extension's XAML resource folder from the build output into the publish folder.
+	     The extensions themselves are embedded in AppGroup.exe. -->
+	<Target Name="PublishExtensions" AfterTargets="Publish" Condition="'@(ExtensionDll)' != ''">
+		<ItemGroup>
+			<_PubRes Include="$(OutDir)%(ExtensionDll.Filename)\**\*.*" Condition="'%(ExtensionDll.Filename)' != 'AppGroup.Extensibility'">
+				<Dest>$(PublishDir)%(ExtensionDll.Filename)\</Dest>
+			</_PubRes>
+		</ItemGroup>
+		<Copy SourceFiles="@(_PubRes)"
+			  DestinationFiles="@(_PubRes->'%(Dest)%(RecursiveDir)%(Filename)%(Extension)')"
+			  SkipUnchangedFiles="true" />
+	</Target>
+
+	<!-- The extension projects flag their .json/.xaml/.png with CopyToOutputDirectory, so MSBuild also drops them next to
+	     AppGroup.exe. The host installs from the embedded zips, so those copies are unused duplicates: delete them (build and publish).
+	     Only top-level files of these patterns are removed; the <Name>.Extension\ resource folders are untouched. -->
+	<Target Name="CleanExtensionDuplicates" AfterTargets="CopyExtensionResources">
+		<ItemGroup>
+			<_DupExt Include="$(OutDir)*.Extension.json;$(OutDir)*.Extension.*.xaml;$(OutDir)*.Extension.png" />
+		</ItemGroup>
+		<Delete Files="@(_DupExt)" ContinueOnError="true" />
+	</Target>
+	<Target Name="CleanExtensionDuplicatesPublish" AfterTargets="PublishExtensions">
+		<ItemGroup>
+			<_DupPub Include="$(PublishDir)*.Extension.json;$(PublishDir)*.Extension.*.xaml;$(PublishDir)*.Extension.png" />
+		</ItemGroup>
+		<Delete Files="@(_DupPub)" ContinueOnError="true" />
+	</Target>
+
+</Project>

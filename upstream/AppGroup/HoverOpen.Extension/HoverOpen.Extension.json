@@ -1,0 +1,107 @@
+{
+  "id": "HoverOpen",
+  "name": "Hover to Open",
+  "description": "Open an AppGroup group by hovering its taskbar pinned icon, desktop shortcut, or tray icon",
+  "version": "2.1.4",
+  "author": "IanDiv & AppGroup-Fusion Contributors",
+  "changelog": [
+    {
+      "version": "2.1.4",
+      "date": "2026-12-29",
+      "changes": [
+        "Leave right-strip hover to the strip and recheck the taskbar hit after slow reads."
+      ]
+    },
+    {
+      "version": "2.1.3",
+      "date": "2026-12-28",
+      "changes": [
+        "Desktop hover now follows desktop icons moved to a new position, and refreshes after drag-and-drop without opening a group on release"
+      ]
+    },
+    {
+      "version": "2.1.2",
+      "date": "2026-12-28",
+      "changes": [
+        "Desktop hover now reads icon bounds directly from Explorer's desktop list view for reliable, low-overhead matching"
+      ]
+    },
+    {
+      "version": "2.1.1",
+      "date": "2026-12-28",
+      "changes": [
+        "Added hover-to-open for desktop group shortcuts, with the same dwell and fast pass-through guard as taskbar icons",
+        "Desktop shortcuts are detected only while the desktop icon list is the topmost window under the cursor"
+      ]
+    },
+    {
+      "version": "2.1.0",
+      "date": "2026-12-28",
+      "changes": [
+        "Default hover delay is now 0 ms (range 0–500 ms, step 10)",
+        "Added an optional fast pass-through speed guard for 0 ms mode",
+        "Hover now uses the in-process hovergroup action instead of simulating a click and starting a second process"
+      ]
+    },
+    {
+      "version": "1.0.2",
+      "date": "2026-12-26",
+      "changes": [
+        "Fixed: a pinned group whose name is part of another pinned group's name (for example \"test\" and \"group test\") no longer stops both from opening on hover; each icon now opens its own group",
+        "Fixed: with the primary mouse button set to right, hovering a group opens it instead of its jump list"
+      ]
+    },
+    {
+      "version": "1.0.1",
+      "date": "2026-12-15",
+      "changes": [
+        "Recognize whole group names anywhere in localized taskbar labels",
+        "Check other pinned shortcuts and taskbar buttons, including apps without a shortcut file, before clicking"
+      ]
+    },
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "changes": [
+        "Opens a pinned AppGroup group on the taskbar when the cursor rests on its icon, the same as a click; works on the main and secondary taskbars",
+        "Only pins that run AppGroup.exe with arguments count; a bare AppGroup.exe pin is ignored",
+        "Opens once per hover; does not fire while the left button is held, after you click the icon yourself, or after a right click",
+        "Pins are re-read each time the cursor enters the taskbar, so new pins work without a restart",
+        "Hover delay: 100 to 1500 ms in steps of 50 (default 600 ms)",
+        "Hover target: Taskbar pinned icon (default), Tray icon or Both; tray icons also work in the hidden-icons flyout"
+      ]
+    }
+  ],
+  "iconGlyph": "\ue8b0",
+  "contract": 1,
+  "activation": "startup",
+  "handles": [],
+  "settings": [
+    {
+      "key": "target",
+      "type": "choice",
+      "label": "Hover target",
+      "description": "Which icons open a group on hover",
+      "options": [ "Taskbar pinned icon", "Tray icon", "Both" ],
+      "default": "Taskbar pinned icon"
+    },
+    {
+      "key": "delayMs",
+      "type": "int",
+      "label": "Hover delay",
+      "description": "How long the cursor rests on a group icon before it opens",
+      "default": 0,
+      "min": 0,
+      "max": 500,
+      "step": 10,
+      "unit": "ms"
+    },
+    {
+      "key": "velocityGuard",
+      "type": "toggle",
+      "label": "Fast pass-through guard (0 ms mode)",
+      "description": "Prevent accidental popups when the cursor is flung quickly across the taskbar",
+      "default": true
+    }
+  ]
+}

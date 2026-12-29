@@ -1,0 +1,66 @@
+{
+  "id": "NestedGroups",
+  "name": "Nested Groups",
+  "description": "Open groups inside groups",
+  "version": "1.0.1",
+  "author": "IanDiv",
+  "changelog": [
+    {
+      "version": "1.0.1",
+      "date": "2026-12-28",
+      "changes": [
+        "Repackaged with compiled XAML resources and resource index so nested group popups reload reliably after an update"
+      ]
+    },
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "changes": [
+        "Opens a group inside another group as a popup; items can be apps, folders or other groups",
+        "A group with a single folder opens that folder directly, like the main popup",
+        "Right-click menu: Open, Run as Administrator, Open File Location, Copy, Properties, Edit this Group and Launch All (depending on the item)",
+        "Sort order Manual or Alphabetical; drag to reorder only in Manual",
+        "New Sub Group tab in Customize: for each group inside, use the parent's settings, settings for that group inside the parent, or the group's own settings",
+        "Per group: columns, icon size, layout, sort order, header and labels, with a live preview and an Apply to all groups option"
+      ]
+    }
+  ],
+  "iconGlyph": "\ue7c4",
+  "contract": 1,
+  "handles": [
+    "group"
+  ],
+  "groupFields": [
+    {
+      "key": "subLooks",
+      "type": "text",
+      "label": "Sub group looks",
+      "description": "Per sub group look, edited from the Sub Group tab",
+      "default": "{}",
+      "render": false
+    }
+  ],
+  "tabs": [
+    {
+      "key": "subgroup",
+      "title": "Sub Group",
+      "showWhen": "hasGroups",
+      "order": 1
+    }
+  ],
+  "elements": [
+    {
+      "key": "subGroups",
+      "xaml": "NestedGroups.Extension.SubGroups.xaml",
+      "requires": "group",
+      "placements": [
+        {
+          "slot": "editor.tab.subgroup",
+          "position": "end",
+          "orientation": "vertical",
+          "align": "stretch"
+        }
+      ]
+    }
+  ]
+}

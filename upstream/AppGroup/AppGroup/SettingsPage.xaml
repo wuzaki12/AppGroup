@@ -1,0 +1,407 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page x:Class="AppGroup.SettingsPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:loc="using:AppGroup">
+
+    <Page.Resources>
+        <!-- Custom styles for better consistency -->
+        <Style x:Key="SettingsCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="Padding" Value="14,12"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+
+        <Style x:Key="SettingsTabStyle" TargetType="RadioButton">
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="Padding" Value="6,6"/>
+        </Style>
+    </Page.Resources>
+
+    <!-- Include the wrapping navigation in the scroll range on short/high-DPI displays. -->
+    <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+      <StackPanel Margin="6,0,10,0">
+
+        <!-- U-08: four compact settings tabs (all panels stay instantiated so x:Name fields are always valid). -->
+        <loc:FlowPanel Margin="10,8,10,6" HorizontalSpacing="4" VerticalSpacing="2">
+            <RadioButton x:Name="SettingsTabHoverButton" GroupName="SettingsTabs" Style="{StaticResource SettingsTabStyle}"
+                         IsChecked="True" Checked="SettingsTab_Checked" Tag="Hover">
+                <TextBlock loc:Loc.Uid="SettingsTabHover" TextWrapping="Wrap"/>
+            </RadioButton>
+            <RadioButton x:Name="SettingsTabTrayButton" GroupName="SettingsTabs" Style="{StaticResource SettingsTabStyle}"
+                         Checked="SettingsTab_Checked" Tag="Tray">
+                <TextBlock loc:Loc.Uid="SettingsTabTray" TextWrapping="Wrap"/>
+            </RadioButton>
+            <RadioButton x:Name="SettingsTabAppearanceButton" GroupName="SettingsTabs" Style="{StaticResource SettingsTabStyle}"
+                         Checked="SettingsTab_Checked" Tag="Appearance">
+                <TextBlock loc:Loc.Uid="SettingsTabAppearance" TextWrapping="Wrap"/>
+            </RadioButton>
+            <RadioButton x:Name="SettingsTabDataButton" GroupName="SettingsTabs" Style="{StaticResource SettingsTabStyle}"
+                         Checked="SettingsTab_Checked" Tag="Data">
+                <TextBlock loc:Loc.Uid="SettingsTabData" TextWrapping="Wrap"/>
+            </RadioButton>
+        </loc:FlowPanel>
+        <InfoBar x:Name="SettingsInfoBar" Margin="10,0,10,4" IsOpen="False" Severity="Error"/>
+
+        <Grid>
+            <!-- Tab 1: hover & responsiveness -->
+            <Grid x:Name="HoverTabPanel">
+                <StackPanel Spacing="0" Margin="10,4,10,16">
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock x:Name="HoverEnabledToggleLabel" loc:Loc.Uid="SettingsHoverEnable" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                <TextBlock loc:Loc.Uid="SettingsHoverEnableDesc" FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="HoverEnabledToggle" AutomationProperties.LabeledBy="{Binding ElementName=HoverEnabledToggleLabel}" Grid.Column="1" IsOn="True"
+                                          MinWidth="0" OnContent="" OffContent="" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel Spacing="6">
+                            <TextBlock x:Name="HoverDelaySliderLabel" loc:Loc.Uid="SettingsHoverDelay" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                            <TextBlock loc:Loc.Uid="SettingsHoverDelayDesc" FontSize="12"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Slider x:Name="HoverDelaySlider" AutomationProperties.LabeledBy="{Binding ElementName=HoverDelaySliderLabel}" Grid.Column="0" Minimum="0" Maximum="500"
+                                        StepFrequency="10" SmallChange="10" LargeChange="50" Value="0"/>
+                                <TextBlock x:Name="HoverDelayValueText" Grid.Column="1" VerticalAlignment="Center"
+                                           MinWidth="56" Text="0 ms"/>
+                            </Grid>
+                            <TextBlock loc:Loc.Uid="SettingsHoverFastNote" FontSize="12"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock x:Name="HoverVelocityToggleLabel" loc:Loc.Uid="SettingsHoverVelocity" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                <TextBlock loc:Loc.Uid="SettingsHoverVelocityDesc" FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="HoverVelocityToggle" AutomationProperties.LabeledBy="{Binding ElementName=HoverVelocityToggleLabel}" Grid.Column="1" IsOn="True"
+                                          MinWidth="0" OnContent="" OffContent="" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock x:Name="WindowSlideAnimationToggleLabel" loc:Loc.Uid="SettingsWindowAnimation" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                <TextBlock loc:Loc.Uid="SettingsWindowAnimationDesc" FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="WindowSlideAnimationToggle" AutomationProperties.LabeledBy="{Binding ElementName=WindowSlideAnimationToggleLabel}" Grid.Column="1" IsOn="True"
+                                          MinWidth="0" OnContent="" OffContent="" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock x:Name="ContentSlideAnimationToggleLabel" loc:Loc.Uid="SettingsContentAnimation" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                <TextBlock loc:Loc.Uid="SettingsContentAnimationDesc" FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="ContentSlideAnimationToggle" AutomationProperties.LabeledBy="{Binding ElementName=ContentSlideAnimationToggleLabel}" Grid.Column="1" IsOn="True"
+                                          MinWidth="0" OnContent="" OffContent="" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </Grid>
+
+            <!-- Tab 2: tray minimize & rescue -->
+            <Grid x:Name="TrayTabPanel" Visibility="Collapsed">
+                <StackPanel Spacing="0" Margin="10,4,10,16">
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock x:Name="TrayMinimizeToggleLabel" loc:Loc.Uid="SettingsTrayMinimize" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                <TextBlock loc:Loc.Uid="SettingsTrayMinimizeDesc" FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="TrayMinimizeToggle" AutomationProperties.LabeledBy="{Binding ElementName=TrayMinimizeToggleLabel}" Grid.Column="1" IsOn="True"
+                                          MinWidth="0" OnContent="" OffContent="" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock x:Name="TrayModernCompatToggleLabel" loc:Loc.Uid="SettingsTrayModernCompat" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                <TextBlock loc:Loc.Uid="SettingsTrayModernCompatDesc" FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="TrayModernCompatToggle" AutomationProperties.LabeledBy="{Binding ElementName=TrayModernCompatToggleLabel}" Grid.Column="1" IsOn="True"
+                                          MinWidth="0" OnContent="" OffContent="" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="False">
+                            <Expander.Header>
+                                <TextBlock x:Name="CompatListTextBoxLabel" loc:Loc.Uid="SettingsCompatListTitle" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                            </Expander.Header>
+                            <StackPanel Spacing="8" Margin="0,8,0,0">
+                                <TextBlock loc:Loc.Uid="SettingsCompatListDesc" FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                                <TextBox x:Name="CompatListTextBox" AutomationProperties.LabeledBy="{Binding ElementName=CompatListTextBoxLabel}" AcceptsReturn="True" TextWrapping="Wrap"
+                                         MinHeight="96" MaxHeight="180" FontFamily="Consolas"/>
+                                <StackPanel Spacing="6">
+                                    <Button x:Name="SaveCompatListButton" loc:Loc.Uid="SettingsCompatListSave"
+                                            Click="SaveCompatList_Click" MinWidth="110"/>
+                                    <TextBlock x:Name="CompatListStatusText" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Expander>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel Spacing="8">
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock loc:Loc.Uid="SettingsTrayRestoreTitle" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                <TextBlock loc:Loc.Uid="SettingsTrayRestoreDesc" FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <Button x:Name="RestoreButton" Click="RestoreAllHidden_Click">
+                                <TextBlock loc:Loc.Uid="SettingsRestoreButton" TextWrapping="Wrap"/>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock x:Name="SystemTrayToggleLabel" loc:Loc.Uid="SettingsTrayIcon" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                <TextBlock loc:Loc.Uid="SettingsTrayIconDesc" FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="SystemTrayToggle" AutomationProperties.LabeledBy="{Binding ElementName=SystemTrayToggleLabel}" Grid.Column="1" IsOn="True"
+                                          MinWidth="0" OnContent="" OffContent="" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </Grid>
+
+            <!-- Tab 3: appearance & behavior -->
+            <Grid x:Name="AppearanceTabPanel" Visibility="Collapsed">
+                <StackPanel Spacing="0" Margin="10,4,10,16">
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel Spacing="8">
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock x:Name="ThemeComboBoxLabel" loc:Loc.Uid="SettingsAppTheme" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                <TextBlock loc:Loc.Uid="SettingsAppThemeDesc" FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ComboBox x:Name="ThemeComboBox" AutomationProperties.LabeledBy="{Binding ElementName=ThemeComboBoxLabel}" VerticalAlignment="Center" MinWidth="0" HorizontalAlignment="Stretch">
+                                <ComboBoxItem loc:Loc.Uid="ThemeLight" Tag="Light"/>
+                                <ComboBoxItem loc:Loc.Uid="ThemeDark" Tag="Dark"/>
+                                <ComboBoxItem loc:Loc.Uid="ThemeSystem" Tag="System"/>
+                            </ComboBox>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel Spacing="8">
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock x:Name="PopupThemeComboBoxLabel" loc:Loc.Uid="SettingsPopupTheme" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                <TextBlock loc:Loc.Uid="SettingsPopupThemeDesc" FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ComboBox x:Name="PopupThemeComboBox" AutomationProperties.LabeledBy="{Binding ElementName=PopupThemeComboBoxLabel}" VerticalAlignment="Center" MinWidth="0" HorizontalAlignment="Stretch">
+                                <ComboBoxItem loc:Loc.Uid="ThemeLight" Tag="Light"/>
+                                <ComboBoxItem loc:Loc.Uid="ThemeDark" Tag="Dark"/>
+                                <ComboBoxItem loc:Loc.Uid="PopupThemeAppMode" Tag="AppMode"/>
+                                <ComboBoxItem loc:Loc.Uid="PopupThemeWindowsMode" Tag="WindowsMode"/>
+                            </ComboBox>
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="AccentBackgroundCard" Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock x:Name="AccentBackgroundToggleLabel" loc:Loc.Uid="SettingsAccentBackground" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="AccentBackgroundDescription" loc:Loc.Uid="SettingsAccentBackgroundDesc"
+                                               FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <ToggleSwitch x:Name="AccentBackgroundToggle" AutomationProperties.LabeledBy="{Binding ElementName=AccentBackgroundToggleLabel}" Grid.Column="1" IsOn="True"
+                                              MinWidth="0" OnContent="" OffContent="" VerticalAlignment="Center"/>
+                            </Grid>
+                            <InfoBar x:Name="AccentBackgroundInfoBar" IsOpen="False" IsClosable="False"
+                                     Severity="Warning" Margin="0,8,0,0">
+                                <InfoBar.Content>
+                                    <TextBlock loc:Loc.Uid="SettingsAccentBackgroundInfo" TextAlignment="Left" TextWrapping="Wrap" FontSize="12"/>
+                                </InfoBar.Content>
+                            </InfoBar>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock x:Name="GrayscaleIconToggleLabel" loc:Loc.Uid="SettingsGrayscaleIcon" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                <TextBlock loc:Loc.Uid="SettingsGrayscaleIconDesc" FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="GrayscaleIconToggle" AutomationProperties.LabeledBy="{Binding ElementName=GrayscaleIconToggleLabel}" Grid.Column="1" IsOn="False"
+                                          VerticalAlignment="Center" MinWidth="0" OnContent="" OffContent=""/>
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock x:Name="LaunchAllToggleLabel" loc:Loc.Uid="SettingsLaunchAll" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                <TextBlock loc:Loc.Uid="SettingsLaunchAllDesc" FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="LaunchAllToggle" AutomationProperties.LabeledBy="{Binding ElementName=LaunchAllToggleLabel}" Grid.Column="1" IsOn="False"
+                                          MinWidth="0" OnContent="" OffContent="" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock x:Name="RightStripToggleLabel" loc:Loc.Uid="SettingsRightStripTitle" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                <TextBlock loc:Loc.Uid="SettingsRightStripDesc" FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="RightStripToggle" AutomationProperties.LabeledBy="{Binding ElementName=RightStripToggleLabel}" Grid.Column="1" IsOn="False"
+                                          MinWidth="0" OnContent="" OffContent="" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </Grid>
+
+            <!-- Tab 4: startup, language, data & advanced -->
+            <Grid x:Name="DataTabPanel" Visibility="Collapsed">
+                <StackPanel Spacing="0" Margin="10,4,10,16">
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock x:Name="StartupToggleLabel" loc:Loc.Uid="SettingsRunAtStartup" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                <TextBlock loc:Loc.Uid="SettingsRunAtStartupDesc" FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="StartupToggle" AutomationProperties.LabeledBy="{Binding ElementName=StartupToggleLabel}" Grid.Column="1" IsOn="True"
+                                          MinWidth="0" OnContent="" OffContent="" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel Spacing="8">
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock x:Name="LanguageComboBoxLabel" loc:Loc.Uid="SettingsLanguage" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                <TextBlock loc:Loc.Uid="SettingsLanguageDesc" FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                <HyperlinkButton loc:Loc.Uid="SettingsLanguageHelp"
+                                                 NavigateUri="https://github.com/wuzaki12/AppGroup/blob/master/CONTRIBUTING-translations.md"
+                                                 FontSize="12" Padding="0" Margin="0,4,0,0"/>
+                            </StackPanel>
+                            <ComboBox x:Name="LanguageComboBox" AutomationProperties.LabeledBy="{Binding ElementName=LanguageComboBoxLabel}" VerticalAlignment="Center" MinWidth="0" HorizontalAlignment="Stretch">
+                                <ComboBoxItem loc:Loc.Uid="LanguageSystem" Tag="System"/>
+                            </ComboBox>
+                        </StackPanel>
+                    </Border>
+
+                    <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,12,0,0">
+                        <Expander.Header>
+                            <TextBlock loc:Loc.Uid="SettingsAdvancedHeader" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        </Expander.Header>
+                        <StackPanel Spacing="16">
+                            <StackPanel Spacing="8">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock loc:Loc.Uid="SettingsClearCache" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                    <TextBlock loc:Loc.Uid="SettingsClearCacheDesc" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                </StackPanel>
+                                <Button loc:Loc.Uid="SettingsClearCacheButton" MinWidth="100" VerticalAlignment="Center" Click="ClearIconCache_Click"/>
+                            </StackPanel>
+                            <StackPanel Spacing="8">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock loc:Loc.Uid="SettingsJumpLists" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                    <TextBlock loc:Loc.Uid="SettingsJumpListsDesc" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                </StackPanel>
+                                <Button loc:Loc.Uid="SettingsJumpListsButton" MinWidth="100" VerticalAlignment="Center" Click="RebuildJumpLists_Click"/>
+                            </StackPanel>
+                            <StackPanel Spacing="8">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock loc:Loc.Uid="SettingsDataFolder" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                    <TextBlock loc:Loc.Uid="SettingsDataFolderDesc" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                </StackPanel>
+                                <Button loc:Loc.Uid="SettingsDataFolderButton" MinWidth="100" VerticalAlignment="Center" Click="OpenDataFolder_Click"/>
+                            </StackPanel>
+                            <InfoBar x:Name="AdvancedInfoBar" Severity="Success" IsOpen="False"/>
+                        </StackPanel>
+                    </Expander>
+                </StackPanel>
+            </Grid>
+        </Grid>
+      </StackPanel>
+    </ScrollViewer>
+</Page>
