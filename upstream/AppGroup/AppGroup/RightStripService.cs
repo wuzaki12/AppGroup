@@ -14,6 +14,11 @@ namespace AppGroup {
         private static Task _tail = Task.CompletedTask;
         private static IntPtr _popup;
         private static int _epoch;
+        private static bool _desiredEnabled;
+        private static bool _manualExit;
+        private static Timer? _watchdog;
+        private static readonly System.Collections.Generic.Queue<long> RestartStamps = new();
+        private static long _nextRetryTick;
         // Only queue workers touch these handles. The dispatcher reads just the published PID.
         private static Process? _process;
         private static EventWaitHandle? _stop;
@@ -21,13 +26,93 @@ namespace AppGroup {
 
         private static string HelperPath => Path.Combine(AppContext.BaseDirectory, "native", "rightstrip", "RightGravityStrip.exe");
 
+        private static void LogHealth(string message) {
+            Debug.WriteLine($"RightStripService: {message}");
+            try {
+                string path = Path.Combine(AppPaths.BaseDataPath, "rightstrip-health.log");
+                if (File.Exists(path) && new FileInfo(path).Length > 128 * 1024) File.Move(path, path + ".1", true);
+                File.AppendAllText(path, $"{DateTimeOffset.UtcNow:O} {message}{Environment.NewLine}");
+            }
+            catch { }
+        }
+
+        private static void UpdateWatchdogLocked(bool active) {
+            if (active) {
+                _watchdog ??= new Timer(_ => WatchdogTick(), null, 3000, 3000);
+            }
+            else {
+                _watchdog?.Dispose();
+                _watchdog = null;
+            }
+        }
+
+        private static void WatchdogTick() {
+            lock (Gate) {
+                if (!_desiredEnabled || _manualExit || _popup == IntPtr.Zero || !_tail.IsCompleted) return;
+                var popup = _popup;
+                int epoch = _epoch;
+                QueueLocked(() => EnsureHelperAliveCore(popup, epoch));
+            }
+        }
+
+        private static void EnsureHelperAliveCore(IntPtr popup, int epoch) {
+            if (epoch != Volatile.Read(ref _epoch)) return;
+            if (_process is { HasExited: false }) {
+                lock (Gate) {
+                    if (RestartStamps.Count > 0 && Environment.TickCount64 - Volatile.Read(ref _nextRetryTick) >= 60000)
+                        RestartStamps.Clear();
+                }
+                return;
+            }
+            if (_process != null) {
+                int exitCode = -1;
+                try { exitCode = _process.ExitCode; } catch { }
+                StopCore();
+                if (exitCode == 0) {
+                    // User explicitly chose Exit from the strip context menu. Respect it for this session.
+                    lock (Gate) {
+                        if (epoch == _epoch) {
+                            _manualExit = true;
+                            UpdateWatchdogLocked(false);
+                        }
+                    }
+                    LogHealth("Helper exited cleanly (code 0); auto-restart paused until re-enabled.");
+                    return;
+                }
+                LogHealth($"Helper exited unexpectedly (code {exitCode}).");
+            }
+            long now = Environment.TickCount64;
+            if (now < Volatile.Read(ref _nextRetryTick)) return;
+            long resumeAt = 0;
+            long backoff;
+            lock (Gate) {
+                if (epoch != _epoch || !_desiredEnabled || _manualExit) return;
+                while (RestartStamps.Count != 0 && now - RestartStamps.Peek() >= 60000) RestartStamps.Dequeue();
+                if (RestartStamps.Count >= 4) {
+                    resumeAt = RestartStamps.Peek() + 60000;
+                    Volatile.Write(ref _nextRetryTick, resumeAt);
+                }
+                else {
+                    RestartStamps.Enqueue(now);
+                    backoff = RestartStamps.Count switch { 1 => 2000, 2 => 5000, _ => 15000 };
+                    Volatile.Write(ref _nextRetryTick, now + backoff);
+                }
+            }
+            if (resumeAt != 0) {
+                LogHealth($"Helper unavailable after four attempts; cooling down {(resumeAt - now) / 1000}s.");
+                return;
+            }
+            StartCore(popup, epoch);
+            LogHealth("Helper started via watchdog recovery.");
+        }
+
         // Gate only protects queue insertion and captures. Never wait with it held.
         private static Task QueueLocked(Action operation, bool reportFailure = false) {
             return _tail = _tail.ContinueWith(previous => {
                 _ = previous.Exception; // a failed explicit toggle must not poison the queue
                 try { operation(); }
                 catch (Exception ex) {
-                    Debug.WriteLine($"RightStripService: {ex.GetType().Name} {ex.Message}");
+                    LogHealth($"{ex.GetType().Name}: {ex.Message}");
                     if (reportFailure) throw;
                 }
             }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
@@ -41,9 +126,21 @@ namespace AppGroup {
                 Loc.LanguageChanged -= RefreshLanguage;
                 Loc.LanguageChanged += RefreshLanguage;
                 bool enabled = SettingsHelper.GetCurrentSettings().EnableRightGravityStrip;
+                _desiredEnabled = enabled;
+                _manualExit = false;
+                Volatile.Write(ref _nextRetryTick, 0);
+                RestartStamps.Clear();
+                UpdateWatchdogLocked(enabled && popup != IntPtr.Zero);
                 QueueLocked(() => {
                     if (changed || !enabled) StopCore();
-                    if (enabled && epoch == Volatile.Read(ref _epoch)) StartCore(popup, epoch);
+                    if (enabled && epoch == Volatile.Read(ref _epoch)) {
+                        try { StartCore(popup, epoch); }
+                        catch (OperationCanceledException) { }
+                        catch {
+                            Volatile.Write(ref _nextRetryTick, Environment.TickCount64 + 2000);
+                            throw;
+                        }
+                    }
                 });
             }
         }
@@ -52,9 +149,10 @@ namespace AppGroup {
             lock (Gate) {
                 var popup = _popup;
                 int epoch = _epoch;
-                if (popup == IntPtr.Zero) return;
+                bool active = _desiredEnabled && !_manualExit;
+                if (popup == IntPtr.Zero || !active) return;
                 QueueLocked(() => {
-                    if (epoch != Volatile.Read(ref _epoch) || _process is not { HasExited: false }) return;
+                    if (epoch != Volatile.Read(ref _epoch)) return;
                     StopCore();
                     StartCore(popup, epoch);
                 });
@@ -64,15 +162,30 @@ namespace AppGroup {
         // SettingsPage already calls this on a worker, and reverts a failed toggle.
         public static void SetEnabled(bool enabled) {
             Task applied;
+            int epoch;
             lock (Gate) {
                 var popup = _popup;
-                int epoch = _epoch;
+                epoch = Interlocked.Increment(ref _epoch);
+                _desiredEnabled = enabled;
+                _manualExit = false;
+                Volatile.Write(ref _nextRetryTick, 0);
+                RestartStamps.Clear();
+                UpdateWatchdogLocked(enabled && popup != IntPtr.Zero);
                 applied = QueueLocked(() => {
                     if (enabled) StartCore(popup, epoch);
                     else StopCore();
                 }, reportFailure: true);
             }
-            applied.GetAwaiter().GetResult();
+            try { applied.GetAwaiter().GetResult(); }
+            catch {
+                lock (Gate) {
+                    if (epoch == _epoch && enabled) {
+                        _desiredEnabled = false;
+                        UpdateWatchdogLocked(false);
+                    }
+                }
+                throw;
+            }
         }
 
         private static void StartCore(IntPtr popup, int epoch) {
@@ -109,7 +222,7 @@ namespace AppGroup {
                     if (child.HasExited) throw new InvalidOperationException($"Right strip exited during startup ({child.ExitCode}).");
                     if (epoch != Volatile.Read(ref _epoch)) throw new OperationCanceledException();
                     if (signaled) break;
-                    if (watch.ElapsedMilliseconds >= 4000) throw new TimeoutException("Right strip did not acknowledge startup.");
+                    if (watch.ElapsedMilliseconds >= 15000) throw new TimeoutException("Right strip did not acknowledge startup.");
                 }
                 lock (Gate) {
                     if (epoch != _epoch) throw new OperationCanceledException();
@@ -130,6 +243,9 @@ namespace AppGroup {
             lock (Gate) {
                 Loc.LanguageChanged -= RefreshLanguage;
                 _popup = IntPtr.Zero;
+                _desiredEnabled = false;
+                _manualExit = false;
+                UpdateWatchdogLocked(false);
                 Interlocked.Increment(ref _epoch);
                 Volatile.Write(ref _helperPid, 0);
                 QueueLocked(StopCore); // best effort at shutdown. Owner liveness also ends the helper.

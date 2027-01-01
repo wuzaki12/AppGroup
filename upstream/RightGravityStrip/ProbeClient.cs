@@ -31,9 +31,17 @@ internal sealed class ProbeClient : IDisposable
         {
             try
             {
-                if (!_child.HasExited) _child.Kill();
+                if (!_child.HasExited)
+                {
+                    _child.Kill();
+                    try { _child.WaitForExit(80); } catch { }
+                }
                 if (!_child.HasExited) return false;
-                if (_reply != null && !_reply.IsCompleted) return false;
+                if (_reply != null && !_reply.IsCompleted)
+                {
+                    try { _reply.Wait(40); } catch { }
+                    if (!_reply.IsCompleted) return false;
+                }
                 CloseHandles(_child);
                 _child = null;
             }

@@ -6,6 +6,46 @@ primary tray and hides or collapses when that evidence is missing or unsafe.
 
 ## Changes in 2.1.7 (R20 integration)
 
+- **2026-12-31 R22 arrow-click blink fix.** Explorer raises `Shell_TrayWnd`
+  above the topmost strip when the hidden-icons arrow is clicked. Foreground
+  and Explorer reorder WinEvents now schedule an immediate z-order check plus
+  a 16 ms re-check burst for 480 ms; when only the taskbar covers the strip it
+  is re-raised with `HWND_TOPMOST` without moving, resizing or activating it.
+  The 200 ms health tick also bypasses its 800 ms z-repair throttle while the
+  taskbar is above. Other occluders, including the overflow flyout, keep the
+  existing yield policy. The burst is armed only by Explorer foreground or
+  reorder events, not by AppGroup popup foreground changes, so hover reveal
+  and its animations remain undisturbed.
+- **2026-12-31 R21 startup and focus-toggle fix.** Treat Explorer's desktop
+  `WorkerW` (`SHELLDLL_DefView`), `Shell_SecondaryTrayWnd` and DWM-cloaked
+  windows as non-fullscreen surfaces, and trigger `QUNS_BUSY` hiding only when
+  the foreground process actually covers the primary monitor. Accept Windows 11
+  XAML taskbar peers (`ExperienceToggleButtonAutomationPeer` /
+  `SearchBoxButtonAutomationPeer`) when zero apps are pinned or open, keep scan
+  freshness intact across `Rebase`, accept `SameLayout` scans across single-icon
+  tray oscillation, shift or drop immediately if the tray expands into the strip
+  during `_gapGrace`, flush `PopupWindow` `WS_EX_TOOLWINDOW` via
+  `SWP_FRAMECHANGED`, and add a 15 s startup budget plus a bounded crash-only
+  watchdog in `RightStripService` (clean exit code 0 stays off).
+- **2026-12-30 flicker hotfix.** The tray can oscillate its left edge by one icon
+  slot while notification icons animate. `GapMonitor` now treats an anchor-only
+  change as a re-measure, not a surface loss: the last valid gap survives until
+  the worker returns. The host keeps the same top-level form for up to 3 s of
+  transient probe loss instead of disposing it, and the form holds any rightward
+  anchor move for 30 s (while adopting leftward expansion immediately). This
+  prevents the strip window from disappearing/reappearing every time the tray
+  nudges left or right.
+- **2026-12-30 overflow/hover fix.** Clicking the hidden-icons chevron opens
+  `TopLevelWindowForOverflowXamlIsland`; its shell bounds can look full-screen
+  and its UIA descendants include `Overflow` controls. Treat that flyout as a
+  shell popup, skip Overflow UIA peers, and publish a conservative leftward
+  geometry immediately so the strip never covers the chevron. Hovering a pill
+  opens its group grid immediately using the configured HoverOpen delay (10 ms
+  here); the 500 ms dwell was removed. A hover-opened grid keeps a 750 ms
+  crossing grace. The popup window is created with `WS_EX_TOOLWINDOW` (and
+  without `WS_EX_APPWINDOW`), so showing it no longer creates a transient
+  AppGroup button on the taskbar's left side. The AppGroup system-tray icon
+  stays enabled (`ShowSystemTrayIcon=true`).
 - **Architecture and measurement.** The independent no-activate topmost popup stays
   (`WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`). A separate
   `RightGravityStrip.exe --uia-worker` MTA process performs UI Automation scans, so a
@@ -31,7 +71,8 @@ primary tray and hides or collapses when that evidence is missing or unsafe.
   Outside release, lost capture, foreground change, Escape, a second button, mode
   change, reload or disposal cancels.
 - **Lifecycle.** `RightStripService` serializes starts/stops, launches the helper
-  with per-session Ready/Stop named events and waits for readiness (4 s budget).
+  with per-session Ready/Stop named events, waits for readiness (15 s budget),
+  and runs a bounded crash-only watchdog that leaves clean manual exits stopped.
   Stop is graceful first with a bounded owned-child fallback. Only the helper this
   host started is terminated.
 - **Data.** Group and order files are compared by bytes, not mtime alone. The order

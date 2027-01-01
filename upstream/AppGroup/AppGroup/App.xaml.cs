@@ -59,7 +59,7 @@ namespace AppGroup {
                 await SettingsHelper.LoadSettingsAsync();   // sidecar flags must use saved settings (silent + normal paths)
                 string[] cmdArgs = Environment.GetCommandLineArgs();
                 bool isSilent = HasSilentFlag(cmdArgs);
-                IntPtr existingPopupHWnd = NativeMethods.FindWindow(null, "Popup Window");
+                IntPtr existingPopupHWnd = NativeMethods.FindAppGroupWindow("Popup Window", excludeCurrentProcess: true);
 
                 if (isSilent) {
                     if (existingPopupHWnd != IntPtr.Zero) {
@@ -558,7 +558,7 @@ namespace AppGroup {
 
         private void ShowAppGroup() {
             try {
-                IntPtr hwnd = NativeMethods.FindWindow(null, "App Group");
+                IntPtr hwnd = NativeMethods.FindOwnOrAppGroupWindow("App Group");
                 if (hwnd != IntPtr.Zero) {
                     NativeMethods.SendString(hwnd, "__SHOW_MAIN__");
                 }

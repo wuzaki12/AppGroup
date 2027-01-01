@@ -37,9 +37,17 @@ using (var view = map.CreateViewAccessor()) {
         Require(view.ReadUInt64(8) == 1234 && view.ReadUInt64(16) == 9000 &&
                 view.ReadInt32(24) == 2 && view.ReadUInt32(28) == 2, "cache metadata");
         Require(view.ReadInt32(32) == -50 && view.ReadInt32(60) == 16, "cache coordinates");
+        TrayMinimizeService.PublishCaptionRects((IntPtr)1234, rects, default, 1);
+        uint beforeTouch = view.ReadUInt32(28);
+        TrayMinimizeService.TouchCaptionRects((IntPtr)1234);
+        Require(view.ReadUInt64(8) == 1234 && view.ReadInt32(24) == 2 &&
+                view.ReadUInt32(28) == beforeTouch + 2 && view.ReadUInt64(16) > 1,
+                "heartbeat refresh keeps rects and advances sequence");
+        TrayMinimizeService.TouchCaptionRects((IntPtr)9999);
+        Require(view.ReadUInt32(28) == beforeTouch + 2, "heartbeat ignores another hwnd");
         TrayMinimizeService.ClearCaptionRects();
         TrayMinimizeService.PublishCaptionRects((IntPtr)4567, rects, new CancellationToken(true));
-        Require(view.ReadUInt64(8) == 0 && view.ReadInt32(24) == 0 && view.ReadUInt32(28) == 4,
+        Require(view.ReadUInt64(8) == 0 && view.ReadInt32(24) == 0 && view.ReadUInt32(28) == beforeTouch + 4,
                 "stopped probe cannot publish after clear");
     }
     finally { field.SetValue(null, null); }

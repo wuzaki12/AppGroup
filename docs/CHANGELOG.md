@@ -3,6 +3,59 @@
 Right-side group strip engineering rework (external review R20) plus Windows
 verification.
 
+- **2027-01-01 hotfix — Explorer/Notepad caption flicker.** The U-04-R2 caption
+  probe called UIA `ElementFromPoint` at all three caption-button points every
+  1.2 s even while the foreground window was unchanged, repeatedly putting
+  XAML title-bar buttons into their hover state. Probe once per foreground
+  window/geometry change (with at most three short startup retries), then keep
+  the shared hit-test cache fresh with a timestamp-only heartbeat that never
+  calls UIA again. Right-click interception and the 3 s reader validation are
+  unchanged.
+- **2026-12-31 R22 fix — arrow click blink.** Clicking the tray overflow arrow
+  makes Explorer raise `Shell_TrayWnd` above the topmost strip, leaving the
+  three group pills covered for up to one 200 ms health tick. Re-assert the
+  strip's topmost z-order immediately from Explorer foreground/reorder
+  WinEvents (`ShellEvents.Activity` → `QueueZRepair` → `RepairZOrder`) and
+  re-check every 16 ms for 480 ms so an Explorer raise that completes just
+  after the event is also caught, only when the taskbar itself is the sole
+  occluder; also bypass the 800 ms z-repair throttle when the taskbar is
+  above. Unrelated occluders and the overflow flyout still follow the normal
+  yield policy. The repair burst is armed only by Explorer foreground/reorder
+  events, never by AppGroup popup or other app foreground changes, so hover
+  reveal and its animations are not disturbed.
+- **Deployment note.** Never force-kill `AppGroup.exe` for an update: it leaves
+  `config/Extension/.running`, so the next launch starts in extension safe mode
+  and disables HoverOpen (hover-to-open). Update the helper while AppGroup is
+  running (rename/copy the helper exe and let the bounded watchdog relaunch it)
+  or exit AppGroup from its tray menu first.
+- **2026-12-31 R21 fix — startup, focus toggle and tray health.** Exempt Explorer
+  desktop `WorkerW`, secondary taskbars and DWM-cloaked foreground windows from
+  full-screen blocking, scope `QUNS_BUSY` to actual primary-monitor full-screen
+  processes, and recognize live XAML taskbar peers (`ExperienceToggleButton` /
+  `SearchBoxButton`) so boot on a clean unpinned taskbar and toggling or
+  minimizing `AppGroup` no longer hide and restore the strip. Preserve scan age
+  across leftward `Rebase`, rebase `SameLayout` scan completions across 1-icon
+  tray oscillation, keep `_gapGrace` clear of expanding tray bounds, keep strip
+  clicks reachable during oscillation, flush `WS_EX_TOOLWINDOW` with
+  `SWP_FRAMECHANGED`, raise `RightStripService` readiness to 15 s with a bounded
+  crash-only watchdog (respecting clean user Exit code 0), and route elevated
+  `TrayMinimizeService` health pings to `_H64`/`_H32`.
+- **2026-12-30 hotfix — strip flicker.** Explorer alternates the tray's left edge
+  by one icon slot when a notification icon animates; the old monitor cleared
+  its cached gap and disposed/recreated the strip window on every shift. Keep
+  the last valid measurement through anchor-only changes, keep the same window
+  through a three-second transient gap loss, and hold rightward moves for 30 s
+  while following leftward tray expansion immediately.
+- **2026-12-30 hotfix — overflow and hover.** The hidden-icons overflow flyout
+  can report full-screen shell bounds and an Overflow UIA name; ignore both and
+  skip Overflow UIA obstacles so clicking the chevron no longer drops the strip.
+  Leftward tray expansion now uses a conservative immediate geometry so the
+  strip cannot cover the chevron while re-measuring. Right-strip hover opens its
+  group grid immediately again (the forced 500 ms dwell is gone; the configured
+  10 ms HoverOpen delay applies) and keeps a 750 ms crossing grace. The group
+  popup window is marked `WS_EX_TOOLWINDOW`, so showing it no longer adds a
+  transient AppGroup button on the left side of the taskbar. The AppGroup
+  system-tray icon stays enabled.
 - **Reliable measurement.** UIA scans run in a reusable windowless MTA helper
   process with a 1200 ms deadline, 1500 ms validity, single-flight and backoff.
   Geometry binds bar, tray, Explorer PID, bounds, anchor and DPI.

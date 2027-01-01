@@ -28,6 +28,9 @@ assert "InterlockedCompareExchange(" not in hook and "FILE_MAP_READ" in hook
 assert "WH_CALLWNDPROCRET" not in hook
 assert "WindowFromPoint(point)" in watcher and "roles.Count < 2" in watcher
 assert "StartsWith(" not in watcher and "ct.IsCancellationRequested" in watcher
+assert "now - lastProbe >= 1200" not in watcher and watcher.count("Probe(uia, hwnd)") == 1
+assert "TouchCaptionRects(hwnd, ct)" in watcher and "public static void TouchCaptionRects" in svc
+assert "_captionHwnd != hwnd" in svc
 assert "token.IsCancellationRequested" in svc and "_view.Write(4, 2)" in svc
 publication = svc.split("private static void WriteCaptionCache", 1)[1]
 cursor = 0
@@ -52,6 +55,8 @@ assert "_view.Write(96, Environment.ProcessId)" in svc and "_pFlags + 24" in hos
 assert "WaitForSingleObject(g_controller, 0)" in host and "CancelIoEx(pipe, &op)" in host
 assert "g_unregisterHook && !g_hookPaused" in host and "ReconcileTray(false)" in host
 assert "1 => 2000, 2 => 5000, _ => 15000" in svc and "_starts.Count >= 3" in svc
+assert "IsCurrentProcessElevated()" in svc and "IsElevated ? PipeNameH64 : PipeNameM64" in svc
+assert "IsElevated ? PipeNameH32 : PipeNameM32" in svc and "0x00003000" in svc
 print("PASS host names, local IPC, menu attachment, escaping, identity and lifetime guards")
 assert "IsBrowserProcess" not in host and "GetTickCount64() + 50" not in host
 assert "BuildRelatedPids" in host and "IsSameAppTree" in host and "RelatedExecutableStems" in host

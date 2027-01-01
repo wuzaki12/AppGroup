@@ -13,6 +13,7 @@ internal sealed class RightGravityStripFormV2 : Form
     private readonly StripData _data;
     private List<string> Groups => _data.Names;
     private readonly Timer _dwell = new();
+    private readonly Timer _zBurst = new() { Interval = 16 };
     private readonly ToolTip _tip = new();
     private readonly ContextMenuStrip _menu = new();
     private ContextMenuStrip? _chooser;
@@ -22,10 +23,16 @@ internal sealed class RightGravityStripFormV2 : Form
     private Rectangle _lastPlaced;
     private int _hoverIndex = -1;
     private bool _collapsedMode, _dark, _contrast, _rightArmed, _marked, _closing;
+    private bool _zRepairQueued, _repairing;
+    private int _zBurstTicks;
     private double _scale = 1;
+    private int _placementAnchor, _pendingAnchor;
+    private readonly Stopwatch _pendingAnchorSince = new();
     private IntPtr _pressForeground;
     private Point _previous;
     private long _lastMove = -1;
+    private static readonly uint SelfPid = CurrentPid();
+    private static uint CurrentPid() { using var self = Process.GetCurrentProcess(); return (uint)self.Id; }
     private bool MenuOpen => _menu.Visible || _chooser?.Visible == true;
 
     public RightGravityStripFormV2(PopupLink link, StripData data, string reset, string exit)
@@ -47,6 +54,11 @@ internal sealed class RightGravityStripFormV2 : Form
         });
         _menu.Items.Add(exit, null, (_, _) => Application.ExitThread());
         _dwell.Tick += (_, _) => OpenHovered();
+        _zBurst.Tick += (_, _) =>
+        {
+            RepairZOrder();
+            if (++_zBurstTicks >= 30) _zBurst.Stop();
+        };
     }
 
     // GA_ROOTOWNER can be a hidden WinForms owner. Mark the menu itself
@@ -97,7 +109,12 @@ internal sealed class RightGravityStripFormV2 : Form
             m.Msg == 0x007E /* WM_DISPLAYCHANGE */))
         {
             CancelInput();
-            if (m.Msg != 0x001F) _gap = null;
+            if (m.Msg != 0x001F)
+            {
+                _gap = null;
+                _placementAnchor = _pendingAnchor = 0;
+                _pendingAnchorSince.Reset();
+            }
         }
         base.WndProc(ref m);
     }
@@ -116,6 +133,75 @@ internal sealed class RightGravityStripFormV2 : Form
         Win32.GetWindowRect(Handle, out var r) && r.Left == target.Left && r.Top == target.Top &&
         r.Width == target.Width && r.Height == target.Height;
 
+    // True only when the taskbar itself currently sits above the strip. Other
+    // occluders (menus, full-screen apps, the overflow flyout) must still go
+    // through AttachAndSync's normal yield policy.
+    private bool TaskbarAbove(Rectangle target, IntPtr bar)
+    {
+        if (bar == IntPtr.Zero) return false;
+        bool above = false;
+        int y = target.Top + target.Height / 2;
+        foreach (int x in new[] { target.Left + 2, target.Left + target.Width / 2, target.Right - 3 })
+        {
+            var top = Win32.WindowFromPoint(new Win32.POINT { X = x, Y = y });
+            if (top == IntPtr.Zero || top == Handle) continue;
+            if (Win32.GetWindowThreadProcessId(top, out uint topPid) != 0 && topPid == SelfPid) continue;
+            var root = Win32.GetAncestor(top, 2 /* GA_ROOT */);
+            if (top == bar || root == bar) { above = true; continue; }
+            return false;
+        }
+        return above;
+    }
+
+    public void QueueZRepair()
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        // Explorer can finish raising the taskbar just after the WinEvent.
+        // Check now and for a few frames so the raise never leaves the strip
+        // behind the taskbar until the next 200 ms health tick.
+        _zBurstTicks = 0;
+        if (!_zBurst.Enabled) _zBurst.Start();
+        // WINEVENT_OUTOFCONTEXT delivers on the thread that installed the hook
+        // (our UI thread). Repair synchronously there so the taskbar's raise
+        // never paints over the strip for a frame. Only marshal if a future
+        // caller invokes this from another thread.
+        if (!InvokeRequired)
+        {
+            RepairZOrder();
+            return;
+        }
+        if (_zRepairQueued) return;
+        _zRepairQueued = true;
+        try
+        {
+            BeginInvoke((Action)(() =>
+            {
+                _zRepairQueued = false;
+                RepairZOrder();
+            }));
+        }
+        catch (InvalidOperationException) { _zRepairQueued = false; }
+    }
+
+    private void RepairZOrder()
+    {
+        if (_repairing) return;
+        _repairing = true;
+        try { RepairZOrderCore(); }
+        finally { _repairing = false; }
+    }
+
+    private void RepairZOrderCore()
+    {
+        if (IsDisposed || !IsHandleCreated || !Win32.IsWindowVisible(Handle) ||
+            _lastPlaced == Rectangle.Empty || MenuOpen) return;
+        if (_gap == null || !TaskbarAbove(_lastPlaced, _gap.Bar)) return;
+        if (!Win32.SetWindowPos(Handle, new IntPtr(Win32.HWND_TOPMOST), 0, 0, 0, 0,
+                Win32.SWP_NOACTIVATE | Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_SHOWWINDOW)) return;
+        _sinceZ.Restart();
+        StripTrace.State("z-event-repair");
+    }
+
     // Sample both ends and center. Do not raise across a menu or an unrelated window.
     private bool MayRaise(Rectangle target, IntPtr bar, out bool obscured)
     {
@@ -125,7 +211,15 @@ internal sealed class RightGravityStripFormV2 : Form
         {
             var top = Win32.WindowFromPoint(new Win32.POINT { X = x, Y = y });
             if (top == Handle) continue;
-            if (top != bar && Win32.GetAncestor(top, 2 /* GA_ROOT */) != bar) return false;
+            if (!MenuOpen && top != IntPtr.Zero &&
+                Win32.GetWindowThreadProcessId(top, out uint topPid) != 0 && topPid == SelfPid)
+                continue;
+            var root = top == IntPtr.Zero ? IntPtr.Zero : Win32.GetAncestor(top, 2 /* GA_ROOT */);
+            if (top != bar && root != bar)
+            {
+                if (root != IntPtr.Zero && TaskbarGap.IsOverflowFlyout(root)) continue;
+                return false;
+            }
             obscured = true;
         }
         return true;
@@ -134,11 +228,50 @@ internal sealed class RightGravityStripFormV2 : Form
     public bool AttachAndSync(TaskbarGap gap, bool hint)
     {
         if (!Attached(gap.Bar) || !gap.Fresh) return false;
-        int width = StripPolicy.Width(Groups.Count, gap.Available, gap.Scale, out bool compact);
+        // The tray can alternate its left edge by one icon while a notification
+        // animates in or out. Keep the strip left of that oscillation instead of
+        // moving it right on every short-lived tray change. If the tray expands
+        // (anchor moves left), follow immediately so the strip never overlaps it.
+        if (_placementAnchor == 0) _placementAnchor = gap.Anchor;
+        if (gap.Anchor < _placementAnchor)
+        {
+            _placementAnchor = gap.Anchor;
+            _pendingAnchor = 0;
+            _pendingAnchorSince.Reset();
+        }
+        else if (gap.Anchor > _placementAnchor)
+        {
+            if (_pendingAnchor != gap.Anchor)
+            {
+                _pendingAnchor = gap.Anchor;
+                _pendingAnchorSince.Restart();
+            }
+            else if (_pendingAnchorSince.ElapsedMilliseconds >= 30000)
+            {
+                _placementAnchor = gap.Anchor;
+                _pendingAnchor = 0;
+                _pendingAnchorSince.Reset();
+            }
+        }
+        else if (_pendingAnchor != 0)
+        {
+            _pendingAnchor = 0;
+            _pendingAnchorSince.Reset();
+        }
+        int available = gap.Available - Math.Max(0, gap.Anchor - _placementAnchor);
+        int width = StripPolicy.Width(Groups.Count, available, gap.Scale, out bool compact);
+        if (width <= 0 && gap.Anchor > _placementAnchor)
+        {
+            _placementAnchor = gap.Anchor;
+            _pendingAnchor = 0;
+            _pendingAnchorSince.Reset();
+            available = gap.Available;
+            width = StripPolicy.Width(Groups.Count, available, gap.Scale, out compact);
+        }
         if (width <= 0) return false;
         int height = Math.Min(StripPolicy.Pixels(40, gap.Scale), gap.Bounds.Height - StripPolicy.Pixels(8, gap.Scale));
-        var target = new Rectangle(gap.Anchor - width, gap.Bounds.Top + (gap.Bounds.Height - height) / 2, width, height);
-        bool changed = _gap == null || !gap.Matches(_gap) || target != _lastPlaced || compact != _collapsedMode || !Placed(target);
+        var target = new Rectangle(_placementAnchor - width, gap.Bounds.Top + (gap.Bounds.Height - height) / 2, width, height);
+        bool changed = _gap == null || !gap.SameLayout(_gap) || target != _lastPlaced || compact != _collapsedMode || !Placed(target);
         _gap = gap;
         // A background no-activate form may never receive an outside button-up.
         if ((_gesture.Start >= 0 || _rightArmed) &&
@@ -160,7 +293,8 @@ internal sealed class RightGravityStripFormV2 : Form
             BackColor = _contrast ? SystemColors.Window : _dark ? Color.FromArgb(30, 32, 38) : Color.FromArgb(241, 243, 247);
             Invalidate();
         }
-        if (!changed && (MenuOpen || (!hint && _sinceZ.IsRunning && _sinceZ.ElapsedMilliseconds < 800))) return true;
+        if (!changed && (MenuOpen || (!hint && _sinceZ.IsRunning && _sinceZ.ElapsedMilliseconds < 800 &&
+            !TaskbarAbove(target, gap.Bar)))) return true;
         _sinceZ.Restart();
         bool clear = MayRaise(target, gap.Bar, out bool obscured);
         Placement decision = SurfacePolicy.Decide(changed, clear, obscured);
@@ -168,8 +302,12 @@ internal sealed class RightGravityStripFormV2 : Form
         {
             // Keep an existing correctly placed strip behind an occluder. A new or moved
             // strip must not be shown at a guessed position or remain at its old one.
-            Win32.ShowWindow(Handle, 0);
-            _lastPlaced = Rectangle.Empty;
+            if (_lastPlaced == Rectangle.Empty || target != _lastPlaced || compact != _collapsedMode ||
+                !Win32.IsWindowVisible(Handle))
+            {
+                Win32.ShowWindow(Handle, 0);
+                _lastPlaced = Rectangle.Empty;
+            }
             StripTrace.State("yield-occluder");
             return true;
         }
@@ -202,7 +340,8 @@ internal sealed class RightGravityStripFormV2 : Form
     }
 
     private bool Current() => !_closing && _gap is { Fresh: true } &&
-        _gap.Matches(TaskbarGap.Geometry(out _)) && Attached(_gap.Bar) && Placed(_lastPlaced) && _data.IsCurrent;
+        TaskbarGap.Geometry(out _) is { } live && _gap.SameLayout(live) && _lastPlaced.Right <= live.Anchor &&
+        Attached(_gap.Bar) && Placed(_lastPlaced) && _data.IsCurrent;
 
     private void Open(string group, int index, bool click)
     {
@@ -322,6 +461,47 @@ internal sealed class RightGravityStripFormV2 : Form
         Invalidate();
     }
 
+    public bool KeepClearOfTray(TaskbarGap? surface)
+    {
+        if (surface == null) return true;
+        if (!Attached(surface.Bar) || _gap == null || !surface.SameLayout(_gap)) return false;
+        if (_lastPlaced == Rectangle.Empty || _lastPlaced.Right <= surface.Anchor)
+        {
+            RepairZOrder();
+            return true;
+        }
+        int avail = _gap.Available - Math.Max(0, _gap.Anchor - surface.Anchor);
+        int width = StripPolicy.Width(Groups.Count, avail, surface.Scale, out bool compact);
+        if (width <= 0) return false;
+        _placementAnchor = surface.Anchor;
+        _pendingAnchor = 0;
+        _pendingAnchorSince.Reset();
+        int height = Math.Min(StripPolicy.Pixels(40, surface.Scale), surface.Bounds.Height - StripPolicy.Pixels(8, surface.Scale));
+        var target = new Rectangle(surface.Anchor - width, surface.Bounds.Top + (surface.Bounds.Height - height) / 2, width, height);
+        bool clear = MayRaise(target, surface.Bar, out _);
+        if (!clear)
+        {
+            Win32.ShowWindow(Handle, 0);
+            _lastPlaced = Rectangle.Empty;
+            return true;
+        }
+        uint flags = Win32.SWP_NOACTIVATE | Win32.SWP_SHOWWINDOW | (compact != _collapsedMode ? Win32.SWP_FRAMECHANGED : 0);
+        if (!Win32.SetWindowPos(Handle, new IntPtr(Win32.HWND_TOPMOST), target.X, target.Y, width, height, flags))
+            return false;
+        _collapsedMode = compact;
+        _lastPlaced = target;
+        Invalidate();
+        return Placed(target);
+    }
+
+    public void CloseMenusAndResetInput()
+    {
+        CancelInput();
+        if (_menu.Visible) _menu.Close();
+        if (_chooser?.Visible == true) _chooser.Close();
+        Invalidate();
+    }
+
     private void CancelInput()
     {
         bool wasPressed = _gesture.Start >= 0 || _rightArmed;
@@ -390,6 +570,7 @@ internal sealed class RightGravityStripFormV2 : Form
             _closing = true;
             CancelInput();
             _dwell.Dispose();
+            _zBurst.Dispose();
             _tip.Dispose();
             _menu.Dispose();
             _chooser?.Dispose();

@@ -63,7 +63,8 @@ namespace AppGroup {
             IntPtr lastHwnd = IntPtr.Zero;
             RECT lastRect = default;
             uint lastDpi = 0;
-            long lastProbe = 0, created = 0;
+            long created = 0, nextProbe = 0, lastHeartbeat = 0;
+            int probeAttempts = 0;
             try {
                 while (!ct.IsCancellationRequested) {
                     try {
@@ -73,7 +74,9 @@ namespace AppGroup {
                                 lastHwnd = IntPtr.Zero;
                                 lastRect = default;
                                 lastDpi = 0;
-                                lastProbe = 0;
+                                nextProbe = 0;
+                                lastHeartbeat = 0;
+                                probeAttempts = 0;
                             }
                             ct.WaitHandle.WaitOne(250);
                             continue;
@@ -84,8 +87,20 @@ namespace AppGroup {
                             bool rectOk = GetWindowRect(hwnd, out RECT rc);
                             uint dpi = rectOk ? GetDpiForWindow(hwnd) : 0;
                             bool changed = hwnd != lastHwnd || !rectOk || !SameRect(rc, lastRect) || dpi != lastDpi;
-                            if (changed || now - lastProbe >= 1200) {
-                                if (changed) TrayMinimizeService.ClearCaptionRects(ct);
+                            if (changed) {
+                                TrayMinimizeService.ClearCaptionRects(ct);
+                                lastHwnd = hwnd;
+                                lastRect = rc;
+                                lastDpi = dpi;
+                                nextProbe = now;
+                                lastHeartbeat = 0;
+                                probeAttempts = 0;
+                            }
+                            // Probe only when the foreground window/geometry changes, with at most
+                            // three short retries for a newly opened window. The old 1.2 s periodic
+                            // ElementFromPoint probe made XAML title bars (Explorer, Notepad) flash
+                            // even though the pointer was not on the caption buttons.
+                            if (probeAttempts < 3 && now >= nextProbe) {
                                 if (uia != null && now - created >= 60000) {
                                     try { Marshal.FinalReleaseComObject(uia); } catch { }
                                     uia = null;
@@ -96,15 +111,24 @@ namespace AppGroup {
                                 }
                                 var rects = Probe(uia, hwnd);
                                 if (ct.IsCancellationRequested) return;
-                                if (rectOk && hwnd == GetForegroundWindow() && GetWindowRect(hwnd, out var after) &&
-                                    SameRect(rc, after) && GetDpiForWindow(hwnd) == dpi && Environment.TickCount64 - now < 1200)
+                                bool stable = rectOk && hwnd == GetForegroundWindow() && GetWindowRect(hwnd, out var after) &&
+                                    SameRect(rc, after) && GetDpiForWindow(hwnd) == dpi && Environment.TickCount64 - now < 1200;
+                                ++probeAttempts;
+                                if (stable && rects.Count > 0) {
                                     TrayMinimizeService.PublishCaptionRects(hwnd, rects, ct, now);
-                                else
+                                    lastHeartbeat = now;
+                                    nextProbe = long.MaxValue;
+                                }
+                                else {
                                     TrayMinimizeService.ClearCaptionRects(ct);
-                                lastHwnd = hwnd;
-                                lastRect = rc;
-                                lastDpi = dpi;
-                                lastProbe = now;
+                                    lastHeartbeat = 0;
+                                    nextProbe = probeAttempts >= 3 ? long.MaxValue : now + 400L * probeAttempts;
+                                }
+                            }
+                            else if (lastHeartbeat != 0 && now - lastHeartbeat >= 1000) {
+                                // Keep the hit-test cache fresh without calling UIA again.
+                                TrayMinimizeService.TouchCaptionRects(hwnd, ct);
+                                lastHeartbeat = now;
                             }
                         }
                         else if (lastHwnd != IntPtr.Zero) {
@@ -112,12 +136,19 @@ namespace AppGroup {
                             lastHwnd = IntPtr.Zero;
                             lastRect = default;
                             lastDpi = 0;
-                            lastProbe = 0;
+                            nextProbe = 0;
+                            lastHeartbeat = 0;
+                            probeAttempts = 0;
                         }
                     }
                     catch {
                         TrayMinimizeService.ClearCaptionRects(ct);
                         if (uia != null) { try { Marshal.FinalReleaseComObject(uia); } catch { } uia = null; }
+                        lastHeartbeat = 0;
+                        if (probeAttempts < 3) {
+                            ++probeAttempts;
+                            nextProbe = probeAttempts >= 3 ? long.MaxValue : Environment.TickCount64 + 400L * probeAttempts;
+                        }
                     }
                     ct.WaitHandle.WaitOne(250);
                 }

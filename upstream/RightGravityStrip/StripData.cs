@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -28,6 +29,7 @@ internal sealed class StripData : IDisposable
     private readonly byte[] _buffer = new byte[16384];
     private byte[]? _groups, _order;
     private bool _badOrder, _oversizedOrder;
+    private readonly Stopwatch _ioGrace = new();
     private List<string> _configured = new();
     public List<string> Names { get; private set; } = new();
     public bool Dark { get; private set; }
@@ -93,9 +95,18 @@ internal sealed class StripData : IDisposable
             try
             {
                 using var file = OpenRead(_groupsPath);
-                return Matches(file, _groups) && OrderMatches();
+                bool ok = Matches(file, _groups) && OrderMatches();
+                _ioGrace.Reset();
+                return ok;
             }
-            catch { return false; }
+            catch (FileNotFoundException) { _ioGrace.Reset(); return false; }
+            catch (DirectoryNotFoundException) { _ioGrace.Reset(); return false; }
+            catch (IOException)
+            {
+                if (!_ioGrace.IsRunning) _ioGrace.Restart();
+                return _ioGrace.ElapsedMilliseconds < 2000;
+            }
+            catch { _ioGrace.Reset(); return false; }
         }
     }
 
@@ -228,14 +239,18 @@ internal sealed class StripData : IDisposable
 
     public void Reload()
     {
+        var prevGroups = _groups;
+        var prevNames = Names;
+        var prevConfigured = _configured;
+        var prevFiles = new Dictionary<string, string>(_files, StringComparer.Ordinal);
         _groups = null;
         Names = new();
         _files.Clear();
-        DisposeIcons();
         try
         {
             byte[] bytes;
             using (var file = OpenRead(_groupsPath)) bytes = ReadBytes(file, MaxGroupsBytes);
+            DisposeIcons();
             var groups = ReadMap(bytes);
             var configured = new List<string>();
             foreach (var kv in groups.Where(x => int.TryParse(x.Key, NumberStyles.None, CultureInfo.InvariantCulture, out _))
@@ -252,10 +267,28 @@ internal sealed class StripData : IDisposable
             _configured = StripPolicy.Ordered(configured, Array.Empty<string>());
             var names = StripPolicy.Ordered(_configured, saved);
             _groups = bytes;
-            if (IsCurrent) Names = names;
+            if (IsCurrent)
+            {
+                _ioGrace.Reset();
+                Names = names;
+            }
             else _groups = null;
         }
-        catch { _groups = null; } // Hide stale pills and retry on the next controller poll.
+        catch (IOException) when (prevGroups != null && prevNames.Count > 0 &&
+            (!_ioGrace.IsRunning || _ioGrace.ElapsedMilliseconds < 2000))
+        {
+            if (!_ioGrace.IsRunning) _ioGrace.Restart();
+            _groups = prevGroups;
+            Names = prevNames;
+            _configured = prevConfigured;
+            foreach (var kv in prevFiles) _files[kv.Key] = kv.Value;
+        }
+        catch
+        {
+            _ioGrace.Reset();
+            DisposeIcons();
+            _groups = null;
+        } // Hide stale pills and retry on the next controller poll.
     }
 
     private (long Size, DateTime Time, DateTime Created) IconStamp(string name, string path)

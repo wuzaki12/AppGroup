@@ -45,11 +45,14 @@ namespace AppGroup {
         private static MemoryMappedViewAccessor? _view;
         private static readonly object _gate = new();
         private static int _lastFlags = DefaultFlags;
+        private static IntPtr _captionHwnd;
+        private static CaptionRect[] _captionRects = Array.Empty<CaptionRect>();
 
         private static readonly object Lifecycle = new();
         private static Timer? _watchdogTimer;
-        private static readonly Host Health64 = new("AppGroupTrayHost64.exe", () => PipeNameM64);
-        private static readonly Host Health32 = new("AppGroupTrayHost32.exe", () => PipeNameM32);
+        private static readonly bool IsElevated = IsCurrentProcessElevated();
+        private static readonly Host Health64 = new("AppGroupTrayHost64.exe", () => IsElevated ? PipeNameH64 : PipeNameM64);
+        private static readonly Host Health32 = new("AppGroupTrayHost32.exe", () => IsElevated ? PipeNameH32 : PipeNameM32);
         private static uint _sequence;
         private static bool _stopping;
         private static string NativeDir => Path.Combine(AppContext.BaseDirectory, "native");
@@ -154,6 +157,14 @@ namespace AppGroup {
             }
         }
 
+        public static void TouchCaptionRects(IntPtr hwnd, CancellationToken token = default) {
+            lock (_gate) {
+                if (_view == null || token.IsCancellationRequested || !IsUiaCaptionProbeActive) return;
+                if (hwnd == IntPtr.Zero || _captionHwnd != hwnd || _captionRects.Length == 0) return;
+                WriteCaptionCache(hwnd, _captionRects, Environment.TickCount64);
+            }
+        }
+
         // Single writer under _gate. Readers reject odd or changed sequence numbers,
         // including a torn 64-bit read in a 32-bit process. Layout is in TrayPolicy.h.
         private static void WriteCaptionCache(IntPtr hwnd, IReadOnlyList<CaptionRect> rects, long stamp) {
@@ -177,6 +188,9 @@ namespace AppGroup {
                 _view.Write(24, n);
                 Thread.MemoryBarrier();
                 _view.Write(28, _sequence);
+                _captionHwnd = hwnd;
+                _captionRects = n == 0 ? Array.Empty<CaptionRect>() : new CaptionRect[n];
+                for (int i = 0; i < n; i++) _captionRects[i] = rects[i];
             }
             catch (Exception ex) { Debug.WriteLine(ex.Message); }
         }
@@ -206,7 +220,7 @@ namespace AppGroup {
             public void Check(long now) {
                 if (now < _next) return;
                 _next = now + 10000;
-                if (TrySendPipeCommand(pipeName(), "PING", out _, 150)) return;
+                if (TrySendPipeCommand(pipeName(), "PING", out _, 400)) return;
                 if (_owned != null) {
                     if (!_owned.HasExited) {
                         Log($"{exeName} is running but did not respond. No duplicate launched.");
@@ -335,6 +349,52 @@ namespace AppGroup {
         private static bool TrySendPipeCommand(string pipeName, string command, out string response, int timeoutMs) {
             response = SendPipeCommandAsync(pipeName, command, timeoutMs).GetAwaiter().GetResult();
             return response.Length > 0;
+        }
+
+        [DllImport("kernel32.dll")]
+        private static extern IntPtr GetCurrentProcess();
+        [DllImport("kernel32.dll")]
+        private static extern bool CloseHandle(IntPtr handle);
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool OpenProcessToken(IntPtr processHandle, uint desiredAccess, out IntPtr tokenHandle);
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool GetTokenInformation(IntPtr tokenHandle, int tokenInformationClass,
+                                                       IntPtr tokenInformation, int tokenInformationLength, out int returnLength);
+        [DllImport("advapi32.dll")]
+        private static extern IntPtr GetSidSubAuthorityCount(IntPtr pSid);
+        [DllImport("advapi32.dll")]
+        private static extern IntPtr GetSidSubAuthority(IntPtr pSid, uint nSubAuthority);
+
+        // Match RBTray.cpp IsProcessElevated() (TokenIntegrityLevel >= SECURITY_MANDATORY_HIGH_RID)
+        // so elevated AppGroup instances ping the _H64/_H32 pipes bound by their inherited High-IL child hosts.
+        private static bool IsCurrentProcessElevated() {
+            const uint TokenQuery = 0x0008;
+            const int TokenIntegrityLevel = 25;
+            const uint SecurityMandatoryHighRid = 0x00003000;
+            IntPtr token = IntPtr.Zero;
+            IntPtr buffer = IntPtr.Zero;
+            try {
+                if (!OpenProcessToken(GetCurrentProcess(), TokenQuery, out token) || token == IntPtr.Zero) return false;
+                GetTokenInformation(token, TokenIntegrityLevel, IntPtr.Zero, 0, out int needed);
+                if (needed <= 0) return false;
+                buffer = Marshal.AllocHGlobal(needed);
+                if (!GetTokenInformation(token, TokenIntegrityLevel, buffer, needed, out needed)) return false;
+                IntPtr sid = Marshal.ReadIntPtr(buffer);
+                if (sid == IntPtr.Zero) return false;
+                IntPtr countPtr = GetSidSubAuthorityCount(sid);
+                if (countPtr == IntPtr.Zero) return false;
+                byte count = Marshal.ReadByte(countPtr);
+                if (count == 0) return false;
+                IntPtr subPtr = GetSidSubAuthority(sid, (uint)(count - 1));
+                if (subPtr == IntPtr.Zero) return false;
+                uint rid = unchecked((uint)Marshal.ReadInt32(subPtr));
+                return rid >= SecurityMandatoryHighRid;
+            }
+            catch { return false; }
+            finally {
+                if (buffer != IntPtr.Zero) Marshal.FreeHGlobal(buffer);
+                if (token != IntPtr.Zero) CloseHandle(token);
+            }
         }
 
         [DllImport("kernel32.dll", EntryPoint = "CreateFileW", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]

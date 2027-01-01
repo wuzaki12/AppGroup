@@ -83,6 +83,8 @@ namespace AppGroup {
 
         public const int WS_EX_NOACTIVATE = 0x08000000;
         public const int WS_EX_LAYERED = 0x00080000;
+        public const int WS_EX_TOOLWINDOW = 0x00000080;
+        public const int WS_EX_APPWINDOW = 0x00040000;
         public const int GWL_EXSTYLE = -20;
         public const int GWL_WNDPROC = -4;
 
@@ -510,6 +512,16 @@ public const int COINIT_APARTMENTTHREADED = 0x2;
                 }
             }
             return IntPtr.Zero;
+        }
+
+        public static IntPtr FindOwnOrAppGroupWindow(string windowTitle) {
+            IntPtr hWnd = IntPtr.Zero;
+            uint selfPid = (uint)Environment.ProcessId;
+            while ((hWnd = FindWindowEx(IntPtr.Zero, hWnd, null, windowTitle)) != IntPtr.Zero) {
+                GetWindowThreadProcessId(hWnd, out uint pid);
+                if (pid == selfPid) return hWnd;
+            }
+            return FindAppGroupWindow(windowTitle, excludeCurrentProcess: false);
         }
 
         [DllImport("user32.dll")]

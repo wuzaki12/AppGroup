@@ -56,6 +56,7 @@ internal sealed class ButtonBoundary
 
     public void Observe(string? cls, double left, double top, double right, double bottom)
     {
+        if ((cls ?? "").IndexOf("Overflow", StringComparison.OrdinalIgnoreCase) >= 0) return;
         if (!(left < right && top < bottom) || left < int.MinValue || right > int.MaxValue ||
             top < int.MinValue || bottom > int.MaxValue)
         {
@@ -63,8 +64,9 @@ internal sealed class ButtonBoundary
             return;
         }
         if (left >= _anchor || bottom <= _top || top >= _bottom || right <= _left) return;
-        if ((cls ?? "").IndexOf("Overflow", StringComparison.OrdinalIgnoreCase) >= 0) _reject = "overflow";
-        if (cls == "Taskbar.TaskListButtonAutomationPeer") _appSeen = true;
+        if (cls == "Taskbar.TaskListButtonAutomationPeer" ||
+            cls == "Taskbar.ExperienceToggleButtonAutomationPeer" ||
+            cls == "Taskbar.SearchBoxButtonAutomationPeer") _appSeen = true;
         Count++;
         _right = Math.Max(_right, (int)Math.Ceiling(right));
     }

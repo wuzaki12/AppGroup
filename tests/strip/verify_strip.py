@@ -86,6 +86,35 @@ check("placement requires a recent measured app-button boundary",
       all(t in gap + scan for t in ("Win32.IsAutoHideEnabled()", "bounds.Width <= bounds.Height",
           "Taskbar.TaskListButtonAutomationPeer", "if (!_appSeen)", "BlockedReason()", "QUNS_BUSY",
           "Fresh: true, Available: > 0", "MaxAgeMs = 1500", "StripPolicy.Pixels(52, scale)", "gap.Matches(Geometry(")))
+check("transient tray oscillation keeps the same strip window",
+      "SameLayout" in gap and "LastReason" in gap and "TransientGapLoss" in program and
+      "_gapGrace.ElapsedMilliseconds < 3000" in program and "_pendingAnchorSince" in form and
+      "_placementAnchor" in form)
+check("overflow flyout and instant HoverOpen stay reachable",
+      "IsOverflowFlyout" in gap and "TopLevelWindowForOverflowXamlIsland" in gap and
+      "Rebase(_last.Available - delta" in gap and "Overflow" in scan and
+      "Math.Min(500, Math.Max(0, ms))" in store and "Math.Max(500, HoverDelay)" not in store and
+      "stripHover ? 6 : 1" in popup)
+check("taskbar click z-order loss is repaired on the shell event, not only the 200 ms tick",
+      "Activity?.Invoke()" in events and "ev == Reorder" in events and "fgPid == _pid" in events and
+      "_events.Activity = () => _strip?.QueueZRepair()" in program and
+      all(x in form for x in ("TaskbarAbove", "QueueZRepair", "RepairZOrder", "z-event-repair",
+          "_zBurst", "!Win32.IsWindowVisible(Handle)", "++_zBurstTicks >= 30",
+          "SWP_NOACTIVATE | Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_SHOWWINDOW",
+          "!TaskbarAbove(target, gap.Bar)")) and
+      all(x in program for x in ("SWP_NOMOVE = 0x0002", "SWP_NOSIZE = 0x0001")))
+check("group popup is excluded from the taskbar",
+      "HideFromTaskbar()" in popup and "WS_EX_TOOLWINDOW" in popup and "WS_EX_TOOLWINDOW" in native and
+      "WS_EX_APPWINDOW" in popup and "& ~NativeMethods.WS_EX_APPWINDOW" in popup and
+      "SWP_FRAMECHANGED" in popup.split("private void HideFromTaskbar()", 1)[1].split("private void HideFromSwitchers()", 1)[0] and
+      popup.index("HideFromTaskbar();") < popup.index("NativeMethods.ShowWindow(this.GetWindowHandle(), NativeMethods.SW_SHOWNOACTIVATE)"))
+check("desktop WorkerW, clean XAML taskbar, oscillation age/click and boot watchdog stay resilient",
+      "IsShellDesktopOrTray" in gap and '"WorkerW"' in gap and "IsCloaked" in gap and
+      "HasForegroundProcessFullscreen" in gap and "Taskbar.ExperienceToggleButtonAutomationPeer" in scan and
+      "Rebase(_last.Available - delta, _last.Controls, _last.Age)" in gap and
+      "KeepClearOfTray" in form and "KeepClearOfTray" in program and
+      "_lastPlaced.Right <= live.Anchor" in form and
+      "watch.ElapsedMilliseconds >= 15000" in service and "exitCode == 0" in service)
 hover = form.split("private void OpenHovered()", 1)[1].split("private void ShowChooser()", 1)[0]
 release = form.split("protected override void OnMouseUp(", 1)[1].split("public void ResetHover()", 1)[0]
 check("compact chooser requires explicit click and no drag",

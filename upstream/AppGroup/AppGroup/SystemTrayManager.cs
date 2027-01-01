@@ -294,7 +294,7 @@ namespace AppGroup {
                 _ => page
             };
             try {
-                IntPtr hwnd = NativeMethods.FindWindow(null, "App Group");
+                IntPtr hwnd = NativeMethods.FindOwnOrAppGroupWindow("App Group");
                 if (hwnd != IntPtr.Zero)
                     NativeMethods.SendString(hwnd, "__SHOW_PAGE__|" + page);
                 else

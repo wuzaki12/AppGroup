@@ -120,6 +120,8 @@ internal static class Win32
     public const int MA_NOACTIVATE = 3;
 
     public const uint SWP_NOACTIVATE = 0x0010;
+    public const uint SWP_NOSIZE = 0x0001;
+    public const uint SWP_NOMOVE = 0x0002;
     public const uint SWP_FRAMECHANGED = 0x0020;
     public const uint SWP_SHOWWINDOW = 0x0040;
 
@@ -127,6 +129,7 @@ internal static class Win32
     public const uint ABM_GETSTATE = 0x00000004;
     public const int ABS_AUTOHIDE = 0x0000001;
     public const uint DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+    public const uint DWMWA_CLOAKED = 14;
     public enum QUERY_USER_NOTIFICATION_STATE
     {
         QUNS_NOT_PRESENT = 1,
@@ -187,6 +190,9 @@ internal static class Win32
     [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out QUERY_USER_NOTIFICATION_STATE state);
     [DllImport("shell32.dll")] public static extern IntPtr SHAppBarMessage(uint dwMessage, ref APPBARDATA pData);
     [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, uint attr, out RECT pvAttr, int cbAttr);
+    [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, uint attr, out int pvAttr, int cbAttr);
+    public static bool IsCloaked(IntPtr hwnd) =>
+        DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0;
 
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int command);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
@@ -290,8 +296,19 @@ internal sealed class StripHostController : IDisposable
     private readonly Timer _healthTimer = new() { Interval = 200 };
     private readonly Stopwatch _settingsAge = new();
     private readonly Stopwatch _placementFailure = new();
+    private readonly Stopwatch _gapGrace = new();
     private RightGravityStripFormV2? _strip;
     private bool _inTick;
+
+    // Explorer briefly changes the tray geometry while icons animate or overflow.
+    // Keep the same top-level window visible through one scan cycle instead of
+    // disposing it and creating a new HWND (the visible flicker).
+    private static bool TransientGapLoss(string reason) => reason is
+        "surface-changed" or "expired" or "deadline" or "no-room" or "below-compact" or
+        "overflow" or "worker-start" or "worker-io" or "worker-error" or "bad-reply" or
+        "uia-error" or "peer-gone" or "empty-bounds" or "invalid-bounds" or
+        "no-app-peer" or "foreground-transition" or "foreground-bounds" or
+        "shell-busy" or "notification-query" or "tray-bounds" or "bar-bounds";
 
     public StripHostController(PopupLink link, StripData data, string reset, string exit, EventWaitHandle? stop)
     {
@@ -300,6 +317,7 @@ internal sealed class StripHostController : IDisposable
         _data = data;
         _reset = reset;
         _exit = exit;
+        _events.Activity = () => _strip?.QueueZRepair();
         _healthTimer.Tick += Tick;
         _healthTimer.Start();
     }
@@ -320,8 +338,11 @@ internal sealed class StripHostController : IDisposable
                 if (previous != _data.HoverDelay || guard != _data.VelocityGuard) _strip?.ResetHover();
                 if (!_data.IsCurrent)
                 {
-                    DropStrip();
+                    var previousNames = _data.Names.ToArray();
                     _data.Reload();
+                    if (_data.Names.Count == 0) DropStrip();
+                    else if (!previousNames.SequenceEqual(_data.Names)) _strip?.CloseMenusAndResetInput();
+                    else _strip?.Invalidate();
                 }
                 else if (_data.RefreshIcons()) _strip?.Invalidate();
             }
@@ -332,16 +353,35 @@ internal sealed class StripHostController : IDisposable
             _events.Bind(gap);
             if (gap == null || StripPolicy.Width(_data.Names.Count, gap.Available, gap.Scale, out _) == 0)
             {
+                if (_strip != null && TransientGapLoss(_monitor.LastReason) &&
+                    _strip.KeepClearOfTray(_monitor.CurrentSurface))
+                {
+                    if (!_gapGrace.IsRunning) _gapGrace.Restart();
+                    if (_gapGrace.ElapsedMilliseconds < 3000) return;
+                }
+                _gapGrace.Reset();
                 DropStrip();
                 return;
             }
+            _gapGrace.Reset();
             if (_strip == null || !_strip.Attached(gap.Bar))
             {
                 DropStrip();
                 _strip = new RightGravityStripFormV2(_link, _data, _reset, _exit);
                 if (!_strip.TryAttachToTaskbar(gap.Bar)) { PlacementFailed(); return; }
             }
-            if (!_strip.AttachAndSync(gap, hint)) PlacementFailed();
+            if (!_strip.AttachAndSync(gap, hint))
+            {
+                if (!gap.Fresh && _strip.KeepClearOfTray(_monitor.CurrentSurface))
+                {
+                    if (!_gapGrace.IsRunning) _gapGrace.Restart();
+                    if (_gapGrace.ElapsedMilliseconds < 3000) return;
+                    _gapGrace.Reset();
+                    DropStrip();
+                    return;
+                }
+                PlacementFailed();
+            }
         }
         catch (Exception ex) { Debug.WriteLine(ex); PlacementFailed(); }
         finally { _inTick = false; }

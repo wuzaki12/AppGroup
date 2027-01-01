@@ -15,15 +15,30 @@ internal sealed class ShellEvents : IDisposable
     [DllImport("user32.dll")] private static extern IntPtr SetWinEventHook(uint first, uint last, IntPtr module,
         Callback callback, uint pid, uint thread, uint flags);
     [DllImport("user32.dll")] private static extern bool UnhookWinEvent(IntPtr hook);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     private readonly Callback _callback;
     private readonly List<IntPtr> _hooks = new();
     private IntPtr _bar, _tray;
     private uint _pid;
     private bool _dirty = true;
+    // Raised on the pumping UI thread when the shell may have raised the
+    // topmost taskbar above the strip. The controller re-checks z-order now
+    // instead of waiting for the next 200 ms health tick.
+    public Action? Activity;
     public ShellEvents() => _callback = OnEvent;
     private void OnEvent(IntPtr hook, uint ev, IntPtr hwnd, int obj, int child, uint thread, uint time)
     {
-        if (ev == Foreground || hwnd == _bar || hwnd == _tray) _dirty = true;
+        bool foreground = ev == Foreground;
+        if (foreground || hwnd == _bar || hwnd == _tray) _dirty = true;
+        // Only shell raises can cover the strip. Do not wake the z-repair burst
+        // for AppGroup popup/other app foreground changes (hover/click animations).
+        if (ev == Reorder) { Activity?.Invoke(); return; }
+        if (!foreground) return;
+        var fg = GetForegroundWindow();
+        if (fg == _bar || fg == _tray) { Activity?.Invoke(); return; }
+        if (fg != IntPtr.Zero && _pid != 0 &&
+            GetWindowThreadProcessId(fg, out uint fgPid) != 0 && fgPid == _pid) Activity?.Invoke();
     }
     private void Add(uint ev, uint pid)
     {
@@ -71,6 +86,7 @@ internal static class StripTrace
         long now = Clock.ElapsedMilliseconds;
         if (Last.TryGetValue(reason, out long last) && now - last < 2000) return;
         Last[reason] = now;
-        Trace.WriteLine($"RightStrip t={now} state={reason} ms={ms} gap={width} controls={controls}");
+        string line = $"RightStrip {DateTime.Now:HH:mm:ss.fff} t={now} state={reason} ms={ms} gap={width} controls={controls}";
+        Trace.WriteLine(line);
     }
 }

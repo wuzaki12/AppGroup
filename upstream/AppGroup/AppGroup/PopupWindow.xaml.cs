@@ -268,6 +268,7 @@ namespace AppGroup {
             var initial = GetOffscreenSize();
             this.AppWindow.Resize(initial);
             this.Hide();
+            HideFromTaskbar();
             int disableTransitions = 1;
             NativeMethods.DwmSetWindowAttribute(this.GetWindowHandle(),
                 NativeMethods.DWMWA_TRANSITIONS_FORCEDISABLED, ref disableTransitions, sizeof(int));
@@ -292,6 +293,17 @@ namespace AppGroup {
         }
 
         private bool _switchersHidden;
+        private void HideFromTaskbar() {
+            IntPtr hwnd = this.GetWindowHandle();
+            if (hwnd == IntPtr.Zero) return;
+            int style = NativeMethods.GetWindowLong(hwnd, NativeMethods.GWL_EXSTYLE);
+            int updated = (style | NativeMethods.WS_EX_TOOLWINDOW) & ~NativeMethods.WS_EX_APPWINDOW;
+            if (updated == style) return;
+            NativeMethods.SetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE, new IntPtr(updated));
+            NativeMethods.SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
+                NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE |
+                NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_FRAMECHANGED);
+        }
         private void HideFromSwitchers() {
             if (_switchersHidden) return;
             try { this.AppWindow.IsShownInSwitchers = false; _switchersHidden = true; }   // PopupWindow: this.AppWindow.IsShownInSwitchers
@@ -833,7 +845,7 @@ namespace AppGroup {
             releaseGate?.Invoke();   // the open is done; the focus check below must not block the next press
 
             if (isHoverAction || isStrip) {
-                WatchHoverDismissal(seq, isStrip && fromClick);
+                WatchHoverDismissal(seq, isStrip && fromClick, isStrip);
                 return;
             }
             await Task.Delay(250);
@@ -845,12 +857,12 @@ namespace AppGroup {
 
         // A non-activating popup might never receive Deactivated. Keep observing until
         // focus moves into our chain or a child takes ownership of the focus timer.
-        private void WatchHoverDismissal(int seq, bool stripClick) {
+        private void WatchHoverDismissal(int seq, bool stripClick, bool stripHover = false) {
             if (_parentPopup != null || !_isPopupCurrentlyOpen || _disposed) return;
             long opened = Environment.TickCount64;
             var timer = DispatcherQueue.CreateTimer();
             timer.Interval = TimeSpan.FromMilliseconds(125);
-            bool outside = false;
+            int outsideTicks = 0;
             timer.Tick += (_, _) => {
                 if (seq != _openSeq || _disposed || !_isPopupCurrentlyOpen || _isClosing ||
                     _focusTimer != null || IsAnywhereInChain(NativeMethods.GetForegroundWindow())) {
@@ -862,7 +874,7 @@ namespace AppGroup {
                     _folderOpening || _isFlyoutOpen || ExtensionManager.IsFlyoutOpen ||
                     !NativeMethods.GetCursorPos(out var cursor) ||
                     !NativeMethods.GetWindowRect(this.GetWindowHandle(), out var bounds)) {
-                    outside = false;
+                    outsideTicks = 0;
                     return;
                 }
                 bool onPopup = cursor.X >= bounds.left && cursor.X < bounds.right &&
@@ -870,10 +882,11 @@ namespace AppGroup {
                 bool onAnchor = _openAnchor.HasValue &&
                     Math.Abs((long)cursor.X - _openAnchor.Value.X) <= 48 &&
                     Math.Abs((long)cursor.Y - _openAnchor.Value.Y) <= 48;
-                // Allow a short crossing between the icon and the popup.
-                if (onPopup || onAnchor) outside = false;
-                else if (!outside) outside = true;
-                else {
+                // Allow a short crossing between the icon and the popup. The
+                // native strip sits below the taskbar, so a hover-started grid
+                // needs enough time to move the pointer up into it.
+                if (onPopup || onAnchor) outsideTicks = 0;
+                else if (++outsideTicks >= (stripHover ? 6 : 1)) {
                     timer.Stop();
                     CloseAllPopups();
                 }
@@ -1344,6 +1357,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
             _windowHelper.SetSize(finalWidth, finalHeight);
             _windowHelper.IsAlwaysOnTop = true;
             Trace("before-show");
+            HideFromTaskbar();
             if (_parentPopup == null) _isPopupCurrentlyOpen = true;
             //  Debug.WriteLine($"[Init] pos={(_receivedCursorPos.HasValue ? $"{_receivedCursorPos.Value.X},{_receivedCursorPos.Value.Y}" : "null")} fromTaskbar={IsLaunchedFromTaskbar(_receivedCursorPos)} autoHide={NativeMethods.IsTaskbarAutoHide()}");
             if (_parentPopup != null) {
